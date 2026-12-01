@@ -11,12 +11,12 @@ namespace SelfService.Infrastructure.Api.ReleaseNotes;
 public class ReleaseNotesController : ControllerBase
 {
     private readonly ApiResourceFactory _apiResourceFactory;
-    private readonly IReleaseNoteService _releaseNoteService;
+    private readonly LegacyReleaseNoteAdapter _releaseNoteService;
     private readonly IAuthorizationService _authorizationService;
 
     public ReleaseNotesController(
         ApiResourceFactory apiResourceFactory,
-        IReleaseNoteService releaseNoteService,
+        LegacyReleaseNoteAdapter releaseNoteService,
         IAuthorizationService authorizationService
     )
     {
@@ -34,7 +34,7 @@ public class ReleaseNotesController : ControllerBase
     {
         try
         {
-            var releaseNotes = await _releaseNoteService.GetAllReleaseNotes();
+            var releaseNotes = await _releaseNoteService.List(User.ToPortalUser());
             if (Request.Query.ContainsKey("includeDrafts"))
             {
                 var portalUser = HttpContext.User.ToPortalUser();
@@ -89,16 +89,7 @@ public class ReleaseNotesController : ControllerBase
                     new ProblemDetails { Title = "Invalid Request", Detail = "Title and content must not be empty." }
                 );
             }
-            var title = request.Title?.Trim()!;
-
-            var newNote = await _releaseNoteService.AddReleaseNote(
-                title,
-                request.Content!,
-                request.ReleaseDate,
-                userId,
-                1,
-                request.IsActive
-            );
+            var newNote = await _releaseNoteService.Create(portalUser, request);
             return Ok(await _apiResourceFactory.Convert(newNote));
         }
         catch (Exception e)
@@ -135,16 +126,12 @@ public class ReleaseNotesController : ControllerBase
                     new ProblemDetails { Title = "Invalid Request", Detail = "Title and content must not be empty." }
                 );
             }
-            var title = request.Title?.Trim()!;
-
-            await _releaseNoteService.UpdateReleaseNote(
-                ReleaseNoteId.Parse(id),
-                title,
-                request.Content!,
-                request.ReleaseDate,
-                portalUser.Id.ToString()
-            );
+            await _releaseNoteService.Update(portalUser, ReleaseNoteId.Parse(id), request);
             return NoContent();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
         }
         catch (Exception e)
         {
@@ -174,7 +161,7 @@ public class ReleaseNotesController : ControllerBase
 
         try
         {
-            var releaseNote = await _releaseNoteService.GetReleaseNote(parsedId);
+            var releaseNote = await _releaseNoteService.Find(User.ToPortalUser(), parsedId);
             if (releaseNote == null)
             {
                 return NotFound(
@@ -186,6 +173,16 @@ public class ReleaseNotesController : ControllerBase
                 );
             }
             return Ok(await _apiResourceFactory.Convert(releaseNote));
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound(
+                new ProblemDetails
+                {
+                    Title = "Release Note Not Found",
+                    Detail = $"Release note with id {id} does not exist.",
+                }
+            );
         }
         catch (Exception e)
         {
@@ -221,8 +218,12 @@ public class ReleaseNotesController : ControllerBase
 
         try
         {
-            await _releaseNoteService.ToggleIsActive(parsedId);
+            await _releaseNoteService.ToggleActive(portalUser, parsedId);
             return Ok();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
         }
         catch (Exception e)
         {
@@ -258,8 +259,12 @@ public class ReleaseNotesController : ControllerBase
 
         try
         {
-            await _releaseNoteService.RemoveReleaseNote(parsedId);
+            await _releaseNoteService.Delete(portalUser, parsedId);
             return NoContent();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
         }
         catch (Exception e)
         {
