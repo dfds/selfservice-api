@@ -70,7 +70,6 @@ public static class Domain
         builder.Services.AddTransient<ISelfServiceJsonSchemaService, SelfServiceJsonSchemaService>();
         builder.Services.AddTransient<IDemoApplicationService, DemoApplicationService>();
         builder.Services.AddTransient<IDemoRecordingService, DemoRecordingService>();
-        builder.Services.AddTransient<IEventService, EventService>();
         builder.Services.AddTransient<ICapabilityFilterService, CapabilityFilterService>();
         builder.Services.AddTransient<IUserFilterService, UserFilterService>();
         builder.Services.AddTransient<ITemplateRenderingService, TemplateRenderingService>();

@@ -22,11 +22,10 @@ public class LegacyEventAdapter
         (await _content.List(user, ContentType.Event, null)).Select(LegacyContentProjection.Event).ToArray();
 
     public async Task<Event> Find(PortalUser user, EventId id) =>
-        LegacyContentProjection.Event(await FindItem(user, id));
-
-    private async Task<ContentItem> FindItem(PortalUser user, EventId id) =>
-        await _content.Find(user, ContentItemId.Parse(id.ToString()), ContentType.Event)
-        ?? throw new KeyNotFoundException();
+        LegacyContentProjection.Event(
+            await _content.Find(user, ContentItemId.Parse(id.ToString()), ContentType.Event)
+                ?? throw new KeyNotFoundException()
+        );
 
     public async Task<Event> Create(PortalUser user, EventCreateRequest request) =>
         LegacyContentProjection.Event(
@@ -66,32 +65,7 @@ public class LegacyEventAdapter
 
     private static ContentUpdate MapUpdate(ContentItem item, EventUpdateRequest request)
     {
-        var attachments = request
-            .Attachments?.Select(input =>
-            {
-                if (input == null)
-                    throw new ArgumentException("Attachments must not contain null entries.");
-                var existing =
-                    input.Id == null
-                        ? null
-                        : item.Attachments.SingleOrDefault(x => x.Id == (Guid)input.Id)
-                            ?? throw new ArgumentException("Attachment does not belong to this event.");
-                // Legacy ID-only entries are retained unchanged. Null descriptions on an update are also preserved.
-                if (existing != null && input.Url == null)
-                    return new ContentAttachmentInput(
-                        existing.Id,
-                        existing.Url,
-                        existing.AttachmentType,
-                        existing.Description
-                    );
-                return new ContentAttachmentInput(
-                    existing?.Id,
-                    string.IsNullOrWhiteSpace(input.Url) && existing != null ? existing.Url : input.Url!,
-                    Enum.Parse<ContentAttachmentType>(input.Type.ToString()),
-                    input.Description ?? existing?.Description
-                );
-            })
-            .ToArray();
+        var attachments = request.Attachments?.Select(input => MapAttachment(item, input)).ToArray();
         return new ContentUpdate
         {
             Title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title,
@@ -99,6 +73,29 @@ public class LegacyEventAdapter
             Date = request.EventDate,
             Attachments = attachments,
         };
+    }
+
+    private static ContentAttachmentInput MapAttachment(ContentItem item, EventAttachmentDto? input)
+    {
+        if (input == null)
+            throw new ArgumentException("Attachments must not contain null entries.");
+
+        ContentAttachment? existing = null;
+        if (input.Id is not null)
+            existing =
+                item.Attachments.SingleOrDefault(x => x.Id == (Guid)input.Id)
+                ?? throw new ArgumentException("Attachment does not belong to this event.");
+
+        // Legacy ID-only entries are retained unchanged. Null descriptions on an update are also preserved.
+        if (existing != null && input.Url == null)
+            return new ContentAttachmentInput(existing.Id, existing.Url, existing.AttachmentType, existing.Description);
+
+        return new ContentAttachmentInput(
+            existing?.Id,
+            string.IsNullOrWhiteSpace(input.Url) && existing != null ? existing.Url : input.Url!,
+            Enum.Parse<ContentAttachmentType>(input.Type.ToString()),
+            input.Description ?? existing?.Description
+        );
     }
 
     public Task Delete(PortalUser user, EventId id) =>
