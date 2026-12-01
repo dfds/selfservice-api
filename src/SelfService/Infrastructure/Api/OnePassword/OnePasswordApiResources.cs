@@ -24,9 +24,16 @@ public class OnePasswordRecoveryRequestApiResource
 {
     public DateTime RequestedAt { get; init; }
 
-    // Started, Completed, Closed, Expired or Failed.
+    // Started, Completed, Closed or Failed.
     public string Status { get; init; } = "";
     public DateTime? CompletedAt { get; init; }
+
+    // False while a Started request waits for 1Password to show that its begin went through.
+    public bool Confirmed { get; init; }
+
+    // A Started request in RECOVERY_STARTED older than the hinted link lifetime: the email's link may
+    // no longer work.
+    public bool LinkMayHaveExpired { get; init; }
 }
 
 public class OnePasswordLinks
@@ -37,7 +44,8 @@ public class OnePasswordLinks
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ResourceLink? BeginRecovery { get; init; }
 
-    // Present only when the state is RECOVERY_ACCEPTED and the latest request is Started.
+    // Present only when the state is RECOVERY_ACCEPTED, the account is not protected, and the latest
+    // request is Started and confirmed as this recovery's.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ResourceLink? CompleteRecovery { get; init; }
 }

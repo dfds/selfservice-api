@@ -40,6 +40,8 @@ public class OnePasswordApiResourceFactory
                     RequestedAt = request.RequestedAt,
                     Status = request.Status.ToString(),
                     CompletedAt = request.CompletedAt,
+                    Confirmed = request.Confirmed,
+                    LinkMayHaveExpired = view.LinkMayHaveExpired,
                 }
                 : null,
             CompletionDegraded = view.CompletionDegraded,

@@ -4,6 +4,9 @@ namespace SelfService.Tests.TestDoubles;
 
 public class FakeOpMgmtClient : IOpMgmtClient
 {
+    // 1Password's last_auth_at for users built with User(), unless given.
+    public const string LastAuth = "2026-11-29T12:00:00Z";
+
     // By-email answers by address; an address without one is a 404.
     public Dictionary<string, OpMgmtResult> ByEmail { get; } = new();
 
@@ -22,12 +25,17 @@ public class FakeOpMgmtClient : IOpMgmtClient
     public List<(string Id, string Email, string Actor)> CompleteCalls { get; } = new();
     public int StatusCalls { get; private set; }
 
+    // "by-email", "by-id", "begin" and "complete", in call order.
+    public List<string> Log { get; } = new();
+
     public static OpMgmtUserDto User(
         string state = OnePasswordUserState.Active,
         string email = "jane.doe@dfds.com",
         bool isProtected = false,
         string type = "MEMBER",
-        string id = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        string id = "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        DateTime? updatedAt = null,
+        string? lastAuthAt = LastAuth
     ) =>
         new()
         {
@@ -37,6 +45,8 @@ public class FakeOpMgmtClient : IOpMgmtClient
             State = state,
             Type = type,
             Protected = isProtected,
+            UpdatedAt = updatedAt?.ToString("O"),
+            LastAuthAt = lastAuthAt,
         };
 
     public static OpMgmtResult Ok(OpMgmtUserDto user, int status = 200) =>
@@ -54,12 +64,14 @@ public class FakeOpMgmtClient : IOpMgmtClient
     )
     {
         ByEmailCalls.Add((email, actingUser));
+        Log.Add("by-email");
         return Task.FromResult(ByEmail.GetValueOrDefault(email, NotFound));
     }
 
     public Task<OpMgmtResult> GetUser(string id, string actingUser, CancellationToken cancellationToken = default)
     {
         ByIdCalls.Add((id, actingUser));
+        Log.Add("by-id");
         return Task.FromResult(ById.Count > 1 ? ById.Dequeue() : ById.Peek());
     }
 
@@ -71,6 +83,7 @@ public class FakeOpMgmtClient : IOpMgmtClient
     )
     {
         BeginCalls.Add((id, email, actingUser));
+        Log.Add("begin");
         return Task.FromResult(Begin.Dequeue());
     }
 
@@ -82,6 +95,7 @@ public class FakeOpMgmtClient : IOpMgmtClient
     )
     {
         CompleteCalls.Add((id, email, actingUser));
+        Log.Add("complete");
         if (ThrowOnNextComplete)
         {
             ThrowOnNextComplete = false;

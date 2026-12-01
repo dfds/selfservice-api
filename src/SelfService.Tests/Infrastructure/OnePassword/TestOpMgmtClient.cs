@@ -8,7 +8,7 @@ namespace SelfService.Tests.Infrastructure.OnePassword;
 public class TestOpMgmtClient
 {
     private const string UserJson = """
-        {"id":"ABCDEFGHIJKLMNOPQRSTUVWXYZ","email":"jane.doe@dfds.com","name":"Jane Doe","state":"ACTIVE","type":"MEMBER","protected":true}
+        {"id":"ABCDEFGHIJKLMNOPQRSTUVWXYZ","email":"jane.doe@dfds.com","name":"Jane Doe","state":"ACTIVE","type":"MEMBER","protected":true,"updatedAt":"2026-11-30T13:31:42Z","lastAuthAt":"2026-11-30T13:29:48Z"}
         """;
 
     private sealed class StubHandler : HttpMessageHandler
@@ -60,6 +60,9 @@ public class TestOpMgmtClient
         Assert.Equal("ABCDEFGHIJKLMNOPQRSTUVWXYZ", result.User!.Id);
         Assert.True(result.User.Protected);
         Assert.Equal("ACTIVE", result.State);
+        Assert.Equal(new DateTime(2026, 11, 30, 13, 31, 42, DateTimeKind.Utc), result.User.UpdatedAtUtc);
+        Assert.Equal(DateTimeKind.Utc, result.User.LastAuthAtUtc!.Value.Kind);
+        Assert.Equal(new DateTime(2026, 11, 30, 13, 29, 48, DateTimeKind.Utc), result.User.LastAuthAtUtc);
         var (request, _) = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Get, request.Method);
         Assert.Equal("http://op-mgmt:8080/api/v1/users/by-email/jane%2Bx%40dfds.com", request.RequestUri!.AbsoluteUri);

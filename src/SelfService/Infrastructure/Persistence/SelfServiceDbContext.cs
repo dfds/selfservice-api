@@ -715,6 +715,9 @@ public class SelfServiceDbContext : DbContext
             cfg.Property(x => x.CompletedBy).HasMaxLength(16);
             cfg.Property(x => x.Error);
             cfg.Property(x => x.CompletedAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.ConfirmedAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.LastAuthAt).HasConversion<ForceUtcKind>();
+            cfg.Ignore(x => x.Confirmed);
             cfg.HasIndex(x => new { x.UserId, x.RequestedAt })
                 .IsDescending(false, true)
                 .HasDatabaseName("IX_OnePasswordRecoveryRequest_UserId_RequestedAt");

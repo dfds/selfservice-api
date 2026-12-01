@@ -3,8 +3,8 @@ using SelfService.Application;
 namespace SelfService.Infrastructure.BackgroundJobs;
 
 /// <summary>
-/// Completes 1Password recoveries the portal started once the user has set their new password, and
-/// closes, expires or fails the rest. Registered only when SS_OPMGMT_ENDPOINT is set.
+/// Completes 1Password recoveries the portal started once the user has set their new password,
+/// confirms begins whose answer was lost, and closes or fails the rest. Registered only when SS_OPMGMT_ENDPOINT is set.
 /// </summary>
 public class CompletePendingOnePasswordRecoveries : BackgroundService
 {
@@ -17,16 +17,22 @@ public class CompletePendingOnePasswordRecoveries : BackgroundService
         _serviceProvider = serviceProvider;
     }
 
+    // Passes start every Interval rather than an Interval after the last one ended. A pass that runs
+    // over is followed at once by the next.
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         return Task.Run(
             async () =>
             {
-                while (!stoppingToken.IsCancellationRequested)
+                using var timer = new PeriodicTimer(Interval);
+                try
                 {
-                    await DoWork(stoppingToken);
-                    await Task.Delay(Interval, stoppingToken);
+                    do
+                    {
+                        await DoWork(stoppingToken);
+                    } while (await timer.WaitForNextTickAsync(stoppingToken));
                 }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
             },
             stoppingToken
         );

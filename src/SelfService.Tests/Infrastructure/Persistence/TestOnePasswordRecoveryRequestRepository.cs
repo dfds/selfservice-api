@@ -85,11 +85,43 @@ public class TestOnePasswordRecoveryRequestRepository
         await repository.Add(request);
         await repository.RecordError(request.Id, "op-mgmt unavailable (502)");
 
-        await repository.Finish(request.Id, OnePasswordRecoveryStatus.Failed, RequestedAt, error: "1Password state SUSPENDED");
+        await repository.Finish(
+            request.Id,
+            OnePasswordRecoveryStatus.Failed,
+            RequestedAt,
+            error: "1Password state SUSPENDED"
+        );
 
         var stored = await db.OnePasswordRecoveryRequests.AsNoTracking().SingleAsync(x => x.Id == request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Failed, stored.Status);
         Assert.Equal("1Password state SUSPENDED", stored.Error);
         Assert.Null(stored.CompletedBy);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task confirm_sets_the_timestamps_once_and_only_on_a_started_request()
+    {
+        await using var factory = new ExternalDatabaseFactory();
+        var db = await factory.CreateDbContext();
+        var repository = new OnePasswordRecoveryRequestRepository(db);
+        var request = Request(NewUser(), RequestedAt);
+        var finished = Request(NewUser(), RequestedAt);
+        await repository.Add(request);
+        await repository.Add(finished);
+        await repository.Finish(finished.Id, OnePasswordRecoveryStatus.Failed, RequestedAt);
+        var lastAuth = RequestedAt.AddDays(-1);
+
+        Assert.True(await repository.Confirm(request.Id, RequestedAt.AddMinutes(1), lastAuth));
+        Assert.False(await repository.Confirm(request.Id, RequestedAt.AddMinutes(2), null));
+        Assert.False(await repository.Confirm(finished.Id, RequestedAt.AddMinutes(1), lastAuth));
+
+        var stored = await db.OnePasswordRecoveryRequests.AsNoTracking().SingleAsync(x => x.Id == request.Id);
+        Assert.Equal(RequestedAt.AddMinutes(1), stored.ConfirmedAt);
+        Assert.Equal(DateTimeKind.Utc, stored.ConfirmedAt!.Value.Kind);
+        Assert.Equal(lastAuth, stored.LastAuthAt);
+        Assert.Null(
+            (await db.OnePasswordRecoveryRequests.AsNoTracking().SingleAsync(x => x.Id == finished.Id)).ConfirmedAt
+        );
     }
 }

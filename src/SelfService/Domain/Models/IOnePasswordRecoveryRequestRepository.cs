@@ -22,6 +22,9 @@ public interface IOnePasswordRecoveryRequestRepository
         string? error = null
     );
 
+    // Sets ConfirmedAt and LastAuthAt on a Started, unconfirmed request. False when it is neither.
+    Task<bool> Confirm(Guid id, DateTime at, DateTime? lastAuthAt);
+
     // Records an error on a request that stays Started.
     Task RecordError(Guid id, string error);
 }

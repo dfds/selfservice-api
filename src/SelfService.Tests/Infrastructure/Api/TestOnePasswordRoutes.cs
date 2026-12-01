@@ -57,12 +57,15 @@ public class TestOnePasswordRoutes
 
     private static async Task<OnePasswordRecoveryRequest> SeedStarted(Setup setup)
     {
+        var requestedAt = DateTime.UtcNow.AddMinutes(-2);
         var request = new OnePasswordRecoveryRequest(
             Guid.NewGuid(),
             UserId.Parse(Caller),
             OpId,
             Caller,
-            DateTime.UtcNow.AddMinutes(-2)
+            requestedAt,
+            confirmedAt: requestedAt,
+            lastAuthAt: DateTime.Parse(FakeOpMgmtClient.LastAuth).ToUniversalTime()
         );
         setup.DbContext.OnePasswordRecoveryRequests.Add(request);
         await setup.DbContext.SaveChangesAsync();
@@ -271,6 +274,40 @@ public class TestOnePasswordRoutes
     }
 
     [Fact]
+    public async Task begin_with_a_lost_answer_is_accepted_and_unconfirmed()
+    {
+        await using var setup = await NewApplication();
+        setup.Client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
+        setup.Client.Begin.Enqueue(OpMgmtResult.Unavailable(0));
+        setup.Client.ById.Enqueue(OpMgmtResult.Unavailable(0));
+        using var http = setup.Application.CreateClient();
+
+        var response = await http.PostAsync("/me/onepassword/recovery", null);
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var lastRequest = (await Json(response)).GetProperty("lastRequest");
+        Assert.Equal("Started", lastRequest.GetProperty("status").GetString());
+        Assert.False(lastRequest.GetProperty("confirmed").GetBoolean());
+    }
+
+    [Fact]
+    public async Task finish_on_a_protected_account_is_a_conflict_with_reason_protected()
+    {
+        await using var setup = await NewApplication();
+        await SeedStarted(setup);
+        setup.Client.ById.Enqueue(
+            FakeOpMgmtClient.Ok(FakeOpMgmtClient.User(OnePasswordUserState.RecoveryAccepted, isProtected: true))
+        );
+        using var http = setup.Application.CreateClient();
+
+        var response = await http.PostAsync("/me/onepassword/recovery/complete", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("protected", (await Json(response)).GetProperty("reason").GetString());
+        Assert.Empty(setup.Client.CompleteCalls);
+    }
+
+    [Fact]
     public async Task finish_without_a_started_request_is_a_conflict()
     {
         await using var setup = await NewApplication();
@@ -288,6 +325,7 @@ public class TestOnePasswordRoutes
     {
         await using var setup = await NewApplication();
         var request = await SeedStarted(setup);
+        setup.Client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User(OnePasswordUserState.RecoveryAccepted)));
         setup.Client.Complete.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
         setup.Client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
         using var http = setup.Application.CreateClient();
@@ -306,6 +344,7 @@ public class TestOnePasswordRoutes
     {
         await using var setup = await NewApplication();
         await SeedStarted(setup);
+        setup.Client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
         setup.Client.Complete.Enqueue(FakeOpMgmtClient.Refused(409, OpMgmtRefusal.State, OnePasswordUserState.Active));
         using var http = setup.Application.CreateClient();
 
@@ -319,6 +358,7 @@ public class TestOnePasswordRoutes
     {
         await using var setup = await NewApplication();
         var request = await SeedStarted(setup);
+        setup.Client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User(OnePasswordUserState.RecoveryAccepted)));
         setup.Client.Complete.Enqueue(OpMgmtResult.Unavailable(502));
         using var http = setup.Application.CreateClient();
 

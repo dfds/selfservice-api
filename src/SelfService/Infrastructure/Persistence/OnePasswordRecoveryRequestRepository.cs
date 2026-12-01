@@ -45,6 +45,16 @@ public class OnePasswordRecoveryRequestRepository(SelfServiceDbContext dbContext
         return updated == 1;
     }
 
+    public async Task<bool> Confirm(Guid id, DateTime at, DateTime? lastAuthAt)
+    {
+        var updated = await dbContext
+            .OnePasswordRecoveryRequests.Where(x =>
+                x.Id == id && x.Status == OnePasswordRecoveryStatus.Started && x.ConfirmedAt == null
+            )
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ConfirmedAt, at).SetProperty(x => x.LastAuthAt, lastAuthAt));
+        return updated == 1;
+    }
+
     public Task RecordError(Guid id, string error) =>
         dbContext
             .OnePasswordRecoveryRequests.Where(x => x.Id == id && x.Status == OnePasswordRecoveryStatus.Started)

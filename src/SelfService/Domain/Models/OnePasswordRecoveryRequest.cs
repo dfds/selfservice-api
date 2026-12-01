@@ -2,14 +2,14 @@ namespace SelfService.Domain.Models;
 
 public enum OnePasswordRecoveryStatus
 {
-    // The portal began the recovery; the completion job and the Finish button may complete it.
+    // The portal asked op-mgmt to begin the recovery. Until ConfirmedAt is set, it is not known whether
+    // the begin went through.
     Started,
     Completed,
 
-    // The user became ACTIVE without us: an admin completed it in the web UI, or the user cancelled
-    // it by signing in with their old credentials. 1Password doesn't say which.
+    // The recovery ended without us: an admin completed it in the web UI, or the user cancelled it by
+    // signing in with their old credentials. 1Password doesn't say which.
     Closed,
-    Expired,
     Failed,
 }
 
@@ -37,7 +37,9 @@ public class OnePasswordRecoveryRequest : Entity<Guid>
         OnePasswordRecoveryStatus status = OnePasswordRecoveryStatus.Started,
         string? completedBy = null,
         string? error = null,
-        DateTime? completedAt = null
+        DateTime? completedAt = null,
+        DateTime? confirmedAt = null,
+        DateTime? lastAuthAt = null
     )
         : base(id)
     {
@@ -49,6 +51,8 @@ public class OnePasswordRecoveryRequest : Entity<Guid>
         CompletedBy = completedBy;
         Error = error;
         CompletedAt = completedAt;
+        ConfirmedAt = confirmedAt;
+        LastAuthAt = lastAuthAt;
     }
 
     public UserId UserId { get; private set; }
@@ -63,4 +67,18 @@ public class OnePasswordRecoveryRequest : Entity<Guid>
     // The last failure. Set on Failed rows, and on Started rows the job will retry.
     public string? Error { get; private set; }
     public DateTime? CompletedAt { get; private set; }
+
+    // When the API learnt that 1Password's recovery is this request's: op-mgmt answered the begin, or a
+    // lookup found a recovery dated from this request. The job and the Finish button complete only
+    // confirmed requests.
+    public DateTime? ConfirmedAt { get; private set; }
+
+    // 1Password's last_auth_at at confirmation. Begin signs the user out everywhere and accepting
+    // leaves it unchanged, so a later value means the user signed in, which cancels the recovery: any
+    // recovery seen after that was started by someone else.
+    public DateTime? LastAuthAt { get; private set; }
+
+    public bool Confirmed => ConfirmedAt is not null;
+
+    public bool SignedInSinceConfirmed(DateTime? lastAuthAt) => LastAuthAt is { } then && lastAuthAt > then;
 }

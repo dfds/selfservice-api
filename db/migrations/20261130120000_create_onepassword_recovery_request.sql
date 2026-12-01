@@ -7,8 +7,12 @@ CREATE TABLE IF NOT EXISTS "OnePasswordRecoveryRequest" (
     "OnePasswordUserId" varchar(64) NOT NULL,
     "OnePasswordEmail" varchar(255) NOT NULL,
     "RequestedAt" timestamp with time zone NOT NULL,
-    -- Started | Completed | Closed | Expired | Failed
+    -- Started | Completed | Closed | Failed
     "Status" varchar(32) NOT NULL,
+    -- when the API knew 1Password's recovery was this request's; null while unconfirmed
+    "ConfirmedAt" timestamp with time zone NULL,
+    -- 1Password's last_auth_at at confirmation
+    "LastAuthAt" timestamp with time zone NULL,
     -- job | portal | external
     "CompletedBy" varchar(16) NULL,
     "Error" text NULL,

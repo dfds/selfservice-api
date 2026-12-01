@@ -25,6 +25,26 @@ public sealed class OpMgmtUserDto
     public string State { get; set; } = "";
     public string Type { get; set; } = "";
     public bool Protected { get; set; }
+
+    // 1Password's updated_at and last_auth_at, RFC 3339, passed through by op-mgmt. updated_at changes
+    // on every recovery transition.
+    public string? UpdatedAt { get; set; }
+    public string? LastAuthAt { get; set; }
+
+    public DateTime? UpdatedAtUtc => ParseUtc(UpdatedAt);
+    public DateTime? LastAuthAtUtc => ParseUtc(LastAuthAt);
+
+    public bool InRecovery => State is OnePasswordUserState.RecoveryStarted or OnePasswordUserState.RecoveryAccepted;
+
+    private static DateTime? ParseUtc(string? value) =>
+        DateTimeOffset.TryParse(
+            value,
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal,
+            out var parsed
+        )
+            ? parsed.UtcDateTime
+            : null;
 }
 
 public sealed class OpMgmtErrorDto

@@ -66,7 +66,12 @@ public class OnePasswordController : ControllerBase
             + "reason, as in GET.",
         OperationId = "OnePasswordBeginRecovery"
     )]
-    [SwaggerResponse(StatusCodes.Status202Accepted, "Recovery begun.", typeof(OnePasswordApiResource))]
+    [SwaggerResponse(
+        StatusCodes.Status202Accepted,
+        "Recovery begun, or requested with op-mgmt's answer lost (lastRequest.confirmed is false until "
+            + "1Password shows it).",
+        typeof(OnePasswordApiResource)
+    )]
     [SwaggerResponse(StatusCodes.Status403Forbidden, "Plain text: Missing permission recover-own.")]
     [SwaggerResponse(StatusCodes.Status404NotFound, "SS_OPMGMT_ENDPOINT is unset. Empty body.")]
     [SwaggerResponse(
@@ -97,7 +102,7 @@ public class OnePasswordController : ControllerBase
         var result = await _service.Begin(User, cancellationToken);
         return result.Outcome switch
         {
-            OnePasswordActionOutcome.Ok => StatusCode(
+            OnePasswordActionOutcome.Ok or OnePasswordActionOutcome.Pending => StatusCode(
                 StatusCodes.Status202Accepted,
                 _apiResourceFactory.Convert(result.View)
             ),
@@ -136,8 +141,9 @@ public class OnePasswordController : ControllerBase
     [SwaggerResponse(StatusCodes.Status404NotFound, "SS_OPMGMT_ENDPOINT is unset. Empty body.")]
     [SwaggerResponse(
         StatusCodes.Status409Conflict,
-        "No recovery started from the portal is in progress (reason none), or op-mgmt refused; usually "
-            + "because the user has not set their new password yet (reason state).",
+        "No recovery started from the portal is in progress (reason none), the account is protected "
+            + "(reason protected, and the request is Failed), or the recovery is not ready; usually because "
+            + "the user has not set their new password yet (reason state).",
         typeof(ProblemDetails),
         "application/json"
     )]
@@ -163,6 +169,12 @@ public class OnePasswordController : ControllerBase
                 "No recovery in progress",
                 "There is no 1Password recovery started from the portal to finish.",
                 "none"
+            ),
+            OnePasswordActionOutcome.NotEligible when result.Reason == OnePasswordIneligibility.Protected => Refusal(
+                StatusCodes.Status409Conflict,
+                "Protected account",
+                "This 1Password account is in a protected group, so Cloud Engineering has to finish the recovery.",
+                result.Reason
             ),
             OnePasswordActionOutcome.NotEligible => Refusal(
                 StatusCodes.Status409Conflict,
