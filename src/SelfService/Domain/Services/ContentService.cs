@@ -45,6 +45,14 @@ public class ContentService : IContentService
     ) => await Mutate(user, id, expectedType, _ => update, type => _authorization.CanUpdate(user, type));
 
     [TransactionalBoundary]
+    public async Task<ContentItem> Update(
+        PortalUser user,
+        ContentItemId id,
+        Func<ContentItem, ContentUpdate> update,
+        ContentType expectedType
+    ) => await Mutate(user, id, expectedType, update, type => _authorization.CanUpdate(user, type));
+
+    [TransactionalBoundary]
     public async Task<ContentItem> ToggleHighlight(PortalUser user, ContentItemId id, ContentType expectedType) =>
         await Mutate(
             user,
