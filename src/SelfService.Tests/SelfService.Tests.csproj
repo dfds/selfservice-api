@@ -28,10 +28,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SelfService\SelfService.csproj" />
-    <None Include="../../db/migrations/*.sql" Link="ContentMigrationScripts/%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../db/operations/*.sql" Link="ContentOperations/%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

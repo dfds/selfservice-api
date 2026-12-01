@@ -1,20 +1,11 @@
-using System.Text.Json.Serialization;
-
 namespace SelfService.Domain.Models;
 
-[JsonConverter(typeof(ContentAttachmentTypeJsonConverter))]
 public enum ContentAttachmentType
 {
     Document,
     Recording,
     Image,
     Other,
-}
-
-public class ContentAttachmentTypeJsonConverter : JsonStringEnumConverter<ContentAttachmentType>
-{
-    public ContentAttachmentTypeJsonConverter()
-        : base(namingPolicy: null, allowIntegerValues: false) { }
 }
 
 public record ContentAttachmentInput(Guid? Id, string Url, ContentAttachmentType Type, string? Description);
