@@ -13,6 +13,7 @@ public class TestDemoContentBridge
     {
         await using var factory = await ContentPostgresDatabase.Create();
         await using var db = factory.CreateDbContext();
+        await db.Database.ExecuteSqlRawAsync(ContentPostgresDatabase.Script("20261112120000_create-content-tables.sql"));
         await db.Database.ExecuteSqlRawAsync("""
             CREATE TABLE "DemoRecording" ("Id" uuid PRIMARY KEY, "RecordingDate" timestamp, "Title" text,
             "Description" text, "RecordingUrl" text, "SlidesUrl" text, "CreatedBy" text, "CreatedAt" timestamp);
