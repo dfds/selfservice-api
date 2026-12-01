@@ -242,9 +242,6 @@
                 "system-admin": [
                     "view-deleted-capabilities",
                     "unset-capability-tags",
-                    "create-demo-recording",
-                    "update-demo-recording",
-                    "delete-demo-recording",
                     "manage-permission-matrix",
                     "synchronize-aws-ecr-and-database-ecr",
                     "bypass-membership-approvals",
