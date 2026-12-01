@@ -6,6 +6,7 @@ public interface IContentService
 {
     Task<List<ContentItem>> List(PortalUser user, ContentType? type, ContentStatus? status);
     Task<ContentItem?> Find(PortalUser user, ContentItemId id, ContentType? expectedType = null);
+    Task<ContentItem?> GetHighlighted();
     Task<ContentItem> Create(PortalUser user, ContentCreation creation);
     Task<ContentItem> Update(PortalUser user, ContentItemId id, ContentUpdate update, ContentType? expectedType = null);
     Task<ContentItem> Update(
