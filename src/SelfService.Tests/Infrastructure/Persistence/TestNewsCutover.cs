@@ -11,7 +11,10 @@ public class TestNewsCutover
     {
         await using var database = await ContentPostgresDatabase.Create();
         await using var db = database.CreateDbContext();
-        await LegacyContentSchema.CreateTables(db);
+        await db.Database.ExecuteSqlRawAsync(ContentPostgresDatabase.Script("20260422100000_create-news-table.sql"));
+        await db.Database.ExecuteSqlRawAsync(
+            ContentPostgresDatabase.Script("20260805100000_add-frontpage-summary-to-news-item.sql")
+        );
         await db.Database.ExecuteSqlRawAsync(
             ContentPostgresDatabase.Script("20261112120000_create-content-tables.sql")
         );
