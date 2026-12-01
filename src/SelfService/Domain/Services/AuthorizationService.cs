@@ -116,21 +116,6 @@ public class AuthorizationService : IAuthorizationService
         return IsCloudEngineerEnabled(portalUser, "unset-capability-tags");
     }
 
-    public Task<bool> CanCreateDemoRecording(PortalUser portalUser)
-    {
-        return IsCloudEngineerEnabled(portalUser, "create-demo-recording");
-    }
-
-    public Task<bool> CanUpdateDemoRecording(PortalUser portalUser)
-    {
-        return IsCloudEngineerEnabled(portalUser, "update-demo-recording");
-    }
-
-    public Task<bool> CanDeleteDemoRecording(PortalUser portalUser)
-    {
-        return IsCloudEngineerEnabled(portalUser, "delete-demo-recording");
-    }
-
     public Task<bool> CanReadAllCopilotUsage(PortalUser portalUser)
     {
         return HasPermission(portalUser.Id, RbacAccessType.Global, RbacNamespace.Copilot, "read-all");

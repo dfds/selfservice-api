@@ -1101,9 +1101,6 @@ public class Permission
                 RbacAccessType.Global
             ),
             new(RbacNamespace.SystemAdmin, "unset-capability-tags", "Unset capability tags", RbacAccessType.Global),
-            new(RbacNamespace.SystemAdmin, "create-demo-recording", "Create demo recordings", RbacAccessType.Global),
-            new(RbacNamespace.SystemAdmin, "update-demo-recording", "Update demo recordings", RbacAccessType.Global),
-            new(RbacNamespace.SystemAdmin, "delete-demo-recording", "Delete demo recordings", RbacAccessType.Global),
             new(
                 RbacNamespace.SystemAdmin,
                 "manage-permission-matrix",
