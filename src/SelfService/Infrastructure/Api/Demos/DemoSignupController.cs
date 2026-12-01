@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
-using SelfService.Infrastructure.Api.Capabilities;
 using SelfService.Domain.Services;
+using SelfService.Infrastructure.Api.Capabilities;
 
 namespace SelfService.Infrastructure.Api.Demos;
 
@@ -8,13 +8,13 @@ namespace SelfService.Infrastructure.Api.Demos;
 [Route("demos")]
 [Produces("application/json")]
 [ApiController]
-public class DemoRecordingController : ControllerBase
+public class DemoSignupController : ControllerBase
 {
     private readonly ApiResourceFactory _apiResourceFactory;
     private readonly IDemoApplicationService _demoApplicationService;
     private readonly IAuthorizationService _authorizationService;
 
-    public DemoRecordingController(
+    public DemoSignupController(
         ApiResourceFactory apiResourceFactory,
         IDemoApplicationService demoApplicationService,
         IAuthorizationService authorizationService
@@ -30,11 +30,10 @@ public class DemoRecordingController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<IActionResult> GetActiveSignups()
     {
-        if (!User.TryGetUserId(out var principalId))
-            return Unauthorized(new ProblemDetails
-            {
-                Title = "Unauthorized", Detail = "You are not authorized to perform this action"
-            });
+        if (!User.TryGetUserId(out _))
+            return Unauthorized(
+                new ProblemDetails { Title = "Unauthorized", Detail = "You are not authorized to perform this action" }
+            );
         if (!await _authorizationService.CanSynchronizeAwsECRAndDatabaseECR(User.ToPortalUser()))
             return Unauthorized();
         return Ok(_apiResourceFactory.Convert(await _demoApplicationService.GetActiveSignups()));
