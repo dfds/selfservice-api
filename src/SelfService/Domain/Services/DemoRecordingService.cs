@@ -36,9 +36,15 @@ public class DemoRecordingService : IDemoRecordingService
         if (!string.IsNullOrWhiteSpace(demo.SlidesUrl))
             attachments.Add(new(null, demo.SlidesUrl, ContentAttachmentType.Document, "Demo slides"));
         var item = ContentItem.Create(
-            ContentType.Event, demo.Title, demo.Description, demo.RecordingDate,
-            demo.CreatedBy, demo.CreatedAt, ContentStatus.Published,
-            attachments: attachments, id: ContentItemId.Parse(demo.Id.ToString())
+            ContentType.Event,
+            demo.Title,
+            demo.Description,
+            demo.RecordingDate,
+            demo.CreatedBy,
+            demo.CreatedAt,
+            ContentStatus.Published,
+            attachments: attachments,
+            id: ContentItemId.Parse(demo.Id.ToString())
         );
         await _contentRepository.Add(item);
         _logger.LogInformation("Created shared Event {EventId} for DemoRecording {DemoId}", item.Id, demo.Id);

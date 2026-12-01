@@ -16,11 +16,8 @@ public class DemoRecordingServiceBuilder
         return this;
     }
 
-    public DemoRecordingService Build() => new(
-        Mock.Of<ILogger<DemoRecordingService>>(),
-        _demoRecordingsRepository,
-        Dummy.Of<IContentRepository>()
-    );
+    public DemoRecordingService Build() =>
+        new(Mock.Of<ILogger<DemoRecordingService>>(), _demoRecordingsRepository, Dummy.Of<IContentRepository>());
 
     public static implicit operator DemoRecordingService(DemoRecordingServiceBuilder builder) => builder.Build();
 }
