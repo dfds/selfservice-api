@@ -74,5 +74,4 @@ public class TestLegacyReleaseNoteContracts
         Assert.True(list.GetProperty("items")[0].GetProperty("isActive").GetBoolean());
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(path)).StatusCode);
     }
-
 }
