@@ -6,9 +6,3 @@ public enum ContentType
     Event,
     ReleaseNote,
 }
-
-public enum ContentStatus
-{
-    Draft,
-    Published,
-}
