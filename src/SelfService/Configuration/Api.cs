@@ -24,7 +24,9 @@ public static class Api
         });
 
         builder
-            .Services.AddControllers()
+            .Services.AddControllers(options =>
+                options.Filters.Add<SelfService.Infrastructure.Api.Content.ContentHighlightConflictFilter>()
+            )
             .ConfigureApiBehaviorOptions(options =>
             {
                 options.SuppressModelStateInvalidFilter = true;
