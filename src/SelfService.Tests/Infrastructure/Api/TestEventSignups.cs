@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Moq;
 using SelfService.Domain.Models;
 using SelfService.Infrastructure.Api.Me;
-using static SelfService.Tests.Infrastructure.Api.ContentCompatibilityApplication;
+using static SelfService.Tests.Infrastructure.Api.ContentApiApplication;
 
 namespace SelfService.Tests.Infrastructure.Api;
 
@@ -43,7 +43,7 @@ public class TestEventSignups
     }
 
     [Fact]
-    public async Task openapi_exposes_signup_alias_and_canonical_settings_without_demo_crud()
+    public async Task openapi_exposes_only_canonical_signup_and_settings_contracts()
     {
         await using var factory = new InMemoryDatabaseFactory();
         var db = await factory.CreateSelfServiceDbContext();
@@ -51,7 +51,7 @@ public class TestEventSignups
         using var client = app.CreateClient();
         var document = await client.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
         Assert.True(document.GetProperty("paths").TryGetProperty("/events/signups", out _));
-        Assert.True(document.GetProperty("paths").TryGetProperty("/demos/signups", out _));
+        Assert.False(document.GetProperty("paths").TryGetProperty("/demos/signups", out _));
         Assert.False(document.GetProperty("paths").TryGetProperty("/demos", out _));
         Assert.DoesNotContain(document.GetProperty("paths").EnumerateObject(), x => x.Name.StartsWith("/demos/{"));
         var settings = document
@@ -65,7 +65,6 @@ public class TestEventSignups
 
     [Theory]
     [InlineData("/events/signups")]
-    [InlineData("/demos/signups")]
     public async Task event_signup_list_preserves_admin_authorization_and_authentication(string route)
     {
         await using var factory = new InMemoryDatabaseFactory();
@@ -79,7 +78,7 @@ public class TestEventSignups
     }
 
     [Fact]
-    public async Task event_opt_in_uses_canonical_storage_and_a_compatible_legacy_profile_projection()
+    public async Task event_opt_in_uses_canonical_storage_and_profile_projection()
     {
         await using var factory = new InMemoryDatabaseFactory();
         var db = await factory.CreateSelfServiceDbContext();
@@ -105,8 +104,8 @@ public class TestEventSignups
                 new MyUserSettingsApiResource(member.UserSettings),
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)
             );
-            Assert.Equal(optedIn, resource.GetProperty("signedUpForDemos").GetBoolean());
-            Assert.False(resource.TryGetProperty("signedUpForEvents", out _));
+            Assert.Equal(optedIn, resource.GetProperty("signedUpForEvents").GetBoolean());
+            Assert.False(resource.TryGetProperty("signedUpForDemos", out _));
             var canonical = await ReadResponse(await client.GetAsync("/me/settings"));
             Assert.Equal(optedIn, canonical.GetProperty("signedUpForEvents").GetBoolean());
             Assert.False(canonical.TryGetProperty("signedUpForDemos", out _));

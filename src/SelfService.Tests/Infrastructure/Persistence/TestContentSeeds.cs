@@ -28,10 +28,6 @@ public class TestContentSeeds
         Assert.Equal(highlighted.Content, highlighted.EffectiveFrontpageSummary);
         Assert.Equal(10, items.Sum(x => x.Attachments.Count));
         Assert.All(items, x => Assert.Equal(DateTimeKind.Utc, x.Date.Kind));
-        Assert.Empty(await db.Events.ToListAsync());
-        Assert.Empty(await db.NewsItems.ToListAsync());
-        Assert.Empty(await db.EventAttachments.ToListAsync());
-        Assert.Empty(await db.ReleaseNotes.ToListAsync());
     }
 
     [Fact]
@@ -47,7 +43,7 @@ public class TestContentSeeds
             (NpgsqlConnection)db.Database.GetDbConnection()
         );
         Assert.Equal(DBNull.Value, await table.ExecuteScalarAsync());
-        await using var app = ContentCompatibilityApplication.Create(db);
+        await using var app = ContentApiApplication.Create(db);
         using var client = app.CreateClient();
         foreach (var id in formerDemoIds)
         {
@@ -56,9 +52,8 @@ public class TestContentSeeds
             var item = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal("Event", item.GetProperty("type").GetString());
             Assert.Equal("Published", item.GetProperty("status").GetString());
-            item = await client.GetFromJsonAsync<JsonElement>($"/events/{id}");
-            Assert.Equal("demo", item.GetProperty("type").GetString());
             Assert.NotEmpty(item.GetProperty("attachments").EnumerateArray());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/events/{id}")).StatusCode);
         }
     }
 }
