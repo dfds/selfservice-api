@@ -164,37 +164,45 @@ public class TestContentBackfill
 
     [Fact]
     [Trait("Category", "Integration")]
-    public async Task verification_reports_zero_mismatches_after_backfill()
+    public async Task later_cutovers_preserve_edits_to_already_migrated_content()
     {
         await using var database = await ContentPostgresDatabase.Create();
         await using var db = database.CreateDbContext();
         await LegacyContentSchema.CreateTables(db);
         await SeedLegacy(db);
-        var operations = Path.Combine(AppContext.BaseDirectory, "ContentOperations");
         await db.Database.ExecuteSqlRawAsync(
             ContentPostgresDatabase.Script("20261112120000_create-content-tables.sql")
         );
-        await Backfill(db);
-        await db.Database.OpenConnectionAsync();
-        await using var command = new NpgsqlCommand(
-            await File.ReadAllTextAsync(Path.Combine(operations, "content-verify.sql")),
-            (NpgsqlConnection)db.Database.GetDbConnection()
+
+        await db.Database.ExecuteSqlRawAsync(ContentPostgresDatabase.Script("20261113120000_backfill-releasenote.sql"));
+        Assert.Equal(2, await db.ContentItems.CountAsync());
+        var release = await db.ContentItems.SingleAsync(x => x.Id == ContentItemId.NewFrom(ReleaseId));
+        release.Update(new ContentUpdate { Title = "Edited after Release Note cutover" }, "editor", DateTime.UtcNow);
+        await db.SaveChangesAsync();
+
+        await db.Database.ExecuteSqlRawAsync(ContentPostgresDatabase.Script("20261113130000_backfill-news.sql"));
+        Assert.Equal(4, await db.ContentItems.CountAsync());
+        var news = await db.ContentItems.SingleAsync(x => x.Id == ContentItemId.NewFrom(NewsId));
+        news.Update(new ContentUpdate { Content = "Edited after News cutover" }, "editor", DateTime.UtcNow);
+        await db.SaveChangesAsync();
+
+        await db.Database.ExecuteSqlRawAsync(ContentPostgresDatabase.Script("20261113140000_backfill-event.sql"));
+        db.ChangeTracker.Clear();
+        Assert.Equal(5, await db.ContentItems.CountAsync());
+        Assert.Equal(
+            "Edited after Release Note cutover",
+            (await db.ContentItems.SingleAsync(x => x.Id == ContentItemId.NewFrom(ReleaseId))).Title
         );
-        await using var reader = await command.ExecuteReaderAsync();
-        var checks = 0;
-        do
-        {
-            while (await reader.ReadAsync())
-                if (
-                    reader.GetName(0).EndsWith("_mismatches")
-                    || reader.GetName(0) is "orphan_attachments" or "draft_highlights"
-                )
-                {
-                    Assert.Equal(0L, reader.GetInt64(0));
-                    checks++;
-                }
-        } while (await reader.NextResultAsync());
-        Assert.Equal(4, checks);
+        Assert.Equal(
+            "Edited after News cutover",
+            (await db.ContentItems.SingleAsync(x => x.Id == ContentItemId.NewFrom(NewsId))).Content
+        );
+        var evt = await db
+            .ContentItems.Include(x => x.Attachments)
+            .SingleAsync(x => x.Id == ContentItemId.NewFrom(EventId));
+        Assert.Equal(AttachmentId, Assert.Single(evt.Attachments).Id);
+        Assert.Equal("Release", (await db.ReleaseNotes.SingleAsync(x => x.Title == "Release")).Title);
+        Assert.Equal("<p>Entire body; café</p>", (await db.NewsItems.SingleAsync(x => x.Title == "News")).Body);
     }
 
     [Theory]
