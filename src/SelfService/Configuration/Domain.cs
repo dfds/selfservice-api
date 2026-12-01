@@ -64,8 +64,7 @@ public static class Domain
         builder.Services.AddTransient<IECRRepositoryService, ECRRepositoryService>();
         builder.Services.AddTransient<IReleaseNoteService, ReleaseNoteService>();
         builder.Services.AddTransient<ISelfServiceJsonSchemaService, SelfServiceJsonSchemaService>();
-        builder.Services.AddTransient<IDemoApplicationService, DemoApplicationService>();
-        builder.Services.AddTransient<IDemoRecordingService, DemoRecordingService>();
+        builder.Services.AddTransient<IEventSignupService, EventSignupService>();
         builder.Services.AddTransient<IEventService, EventService>();
         builder.Services.AddTransient<INewsItemService, NewsItemService>();
         builder.Services.AddTransient<IContentService, ContentService>();
@@ -112,7 +111,6 @@ public static class Domain
         builder.Services.AddTransient<IRbacGrantableRoleRepository, RbacGrantableRoleRepository>();
         builder.Services.AddTransient<IPermissionQuery, PermissionsQuery>();
         builder.Services.AddTransient<IMemberQuery, MemberQuery>();
-        builder.Services.AddTransient<IDemoRecordingRepository, DemoRecordingRepository>();
         builder.Services.AddTransient<IEventRepository, EventRepository>();
         builder.Services.AddTransient<IEventAttachmentRepository, EventAttachmentRepository>();
         builder.Services.AddTransient<INewsItemRepository, NewsItemRepository>();
