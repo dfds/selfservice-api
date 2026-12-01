@@ -32,6 +32,9 @@ public class TestNewsCutover
         Assert.True(item.IsHighlighted);
         Assert.Equal("Full body", item.EffectiveFrontpageSummary);
         Assert.Equal(item.CreatedAt, item.ModifiedAt);
-        Assert.Single(await db.NewsItems.ToListAsync());
+        Assert.Equal(
+            1,
+            await db.Database.SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM \"NewsItem\"").SingleAsync()
+        );
     }
 }

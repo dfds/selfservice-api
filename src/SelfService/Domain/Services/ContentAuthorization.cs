@@ -35,9 +35,6 @@ public class ContentAuthorization
             _ => Task.FromResult(false),
         };
 
-    public Task<bool> CanToggleReleaseNoteStatus(PortalUser user) =>
-        _authorization.IsAuthorizedToToggleReleaseNoteIsActive(user);
-
     public async Task<bool> CanReadDraft(PortalUser user, ContentType type) =>
         await CanCreate(user, type)
         || await CanUpdate(user, type)

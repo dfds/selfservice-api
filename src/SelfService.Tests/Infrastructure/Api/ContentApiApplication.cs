@@ -9,7 +9,7 @@ using SelfService.Infrastructure.Persistence;
 
 namespace SelfService.Tests.Infrastructure.Api;
 
-internal static class ContentCompatibilityApplication
+internal static class ContentApiApplication
 {
     public static readonly DateTime Now = DateTime.UtcNow;
 

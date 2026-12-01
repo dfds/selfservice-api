@@ -8,12 +8,10 @@ public class TestStoredSignupPreferences
 {
     [Theory]
     [InlineData(
-        "{\"signedUpForDemos\":true,\"seenReleaseNoteIds\":[\"keep-me\"],\"nested\":{\"theme\":\"dark\"}}",
+        "{\"signedUpForEvents\":true,\"seenReleaseNoteIds\":[\"keep-me\"],\"nested\":{\"theme\":\"dark\"}}",
         true
     )]
-    [InlineData("{\"signedUpForDemos\":false,\"showOnlyMyCapabilities\":true}", false)]
-    [InlineData("{\"signedUpForDemos\":true,\"signedUpForEvents\":false}", false)]
-    [InlineData("{\"signedUpForDemos\":false,\"signedUpForEvents\":true}", true)]
+    [InlineData("{\"signedUpForEvents\":false,\"showOnlyMyCapabilities\":true}", false)]
     [InlineData("{\"signedUpForEvents\":true}", true)]
     [InlineData("{\"showDeletedCapabilities\":true}", false)]
     public async Task reading_existing_preferences_preserves_consent_and_does_not_rewrite_stored_json(
@@ -29,10 +27,10 @@ public class TestStoredSignupPreferences
             $"UPDATE \"Member\" SET \"UserSettings\" = {json} WHERE \"Id\" = 'foo@bar.com'"
         );
         db.ChangeTracker.Clear();
-        await using var app = ContentCompatibilityApplication.Create(db);
+        await using var app = ContentApiApplication.Create(db);
         using var client = app.CreateClient();
 
-        var response = await ContentCompatibilityApplication.ReadResponse(await client.GetAsync("/me/settings"));
+        var response = await ContentApiApplication.ReadResponse(await client.GetAsync("/me/settings"));
 
         Assert.Equal(optedIn, response.GetProperty("signedUpForEvents").GetBoolean());
         Assert.False(response.TryGetProperty("signedUpForDemos", out _));

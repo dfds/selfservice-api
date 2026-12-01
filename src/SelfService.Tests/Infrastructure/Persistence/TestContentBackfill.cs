@@ -105,10 +105,24 @@ public class TestContentBackfill
         // Seen-release-note references remain valid without rewriting member settings.
         var seenIds = JsonSerializer.Deserialize<string[]>($"[\"{ReleaseId}\"]")!;
         Assert.Contains(rows, x => x.Id.ToString() == seenIds[0]);
-        Assert.Equal(2, await db.NewsItems.CountAsync());
-        Assert.Single(await db.Events.ToListAsync());
-        Assert.Equal(2, await db.ReleaseNotes.CountAsync());
-        Assert.Single(await db.ReleaseNoteHistory.ToListAsync());
+        Assert.Equal(
+            2,
+            await db.Database.SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM \"NewsItem\"").SingleAsync()
+        );
+        Assert.Equal(
+            1,
+            await db.Database.SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM \"Event\"").SingleAsync()
+        );
+        Assert.Equal(
+            2,
+            await db.Database.SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM \"ReleaseNote\"").SingleAsync()
+        );
+        Assert.Equal(
+            1,
+            await db
+                .Database.SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM \"ReleaseNoteHistory\"")
+                .SingleAsync()
+        );
     }
 
     [Fact]
@@ -127,7 +141,12 @@ public class TestContentBackfill
         Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
         Assert.Empty(await db.ContentItems.ToListAsync());
         Assert.Empty(await db.ContentAttachments.ToListAsync());
-        Assert.Single(await db.ReleaseNoteHistory.ToListAsync());
+        Assert.Equal(
+            1,
+            await db
+                .Database.SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM \"ReleaseNoteHistory\"")
+                .SingleAsync()
+        );
         await db.Database.ExecuteSqlRawAsync("UPDATE \"EventAttachment\" SET \"AttachmentType\" = 'Recording'");
         await Backfill(db);
         Assert.Equal(5, await db.ContentItems.CountAsync());
@@ -201,8 +220,20 @@ public class TestContentBackfill
             .ContentItems.Include(x => x.Attachments)
             .SingleAsync(x => x.Id == ContentItemId.NewFrom(EventId));
         Assert.Equal(AttachmentId, Assert.Single(evt.Attachments).Id);
-        Assert.Equal("Release", (await db.ReleaseNotes.SingleAsync(x => x.Title == "Release")).Title);
-        Assert.Equal("<p>Entire body; café</p>", (await db.NewsItems.SingleAsync(x => x.Title == "News")).Body);
+        Assert.Equal(
+            "Release",
+            await db
+                .Database.SqlQueryRaw<string>(
+                    "SELECT \"Title\" AS \"Value\" FROM \"ReleaseNote\" WHERE \"Title\" = 'Release'"
+                )
+                .SingleAsync()
+        );
+        Assert.Equal(
+            "<p>Entire body; café</p>",
+            await db
+                .Database.SqlQueryRaw<string>("SELECT \"Body\" AS \"Value\" FROM \"NewsItem\" WHERE \"Title\" = 'News'")
+                .SingleAsync()
+        );
     }
 
     [Theory]
@@ -257,8 +288,14 @@ public class TestContentBackfill
         else
             Assert.Contains("Content backfill", error.MessageText);
         Assert.Equal(before, await db.ContentItems.CountAsync());
-        Assert.Equal(2, await db.NewsItems.CountAsync());
-        Assert.Equal(2, await db.ReleaseNotes.CountAsync());
+        Assert.Equal(
+            2,
+            await db.Database.SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM \"NewsItem\"").SingleAsync()
+        );
+        Assert.Equal(
+            2,
+            await db.Database.SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM \"ReleaseNote\"").SingleAsync()
+        );
         if (before > 0)
             Assert.Equal("Do not overwrite", (await db.ContentItems.SingleAsync()).Content);
     }

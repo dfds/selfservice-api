@@ -272,8 +272,6 @@ public class PersonalInformationApiResource
 
 public class MyUserSettingsApiResource
 {
-    // Keep /me stable for the current portal. GET /me/settings exposes the canonical contract.
-    [JsonPropertyName("signedUpForDemos")]
     public bool SignedUpForEvents { get; set; }
     public bool ShowOnlyMyCapabilities { get; set; }
     public bool ShowDeletedCapabilities { get; set; }

@@ -14,7 +14,7 @@ public class TestContentHighlightConflicts
     [Trait("Category", "Integration")]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task competing_highlights_return_one_success_and_one_retryable_conflict(bool legacy)
+    public async Task competing_highlights_return_one_success_and_one_retryable_conflict(bool existingItems)
     {
         await using var database = await ContentPostgresDatabase.Create();
         await using var schema = database.CreateDbContext();
@@ -24,7 +24,7 @@ public class TestContentHighlightConflicts
         var now = DateTime.UtcNow;
         var news = ContentItem.Create(ContentType.News, "News", "Body", now, "creator", now, ContentStatus.Published);
         var evt = ContentItem.Create(ContentType.Event, "Event", "Body", now, "creator", now, ContentStatus.Published);
-        if (legacy)
+        if (existingItems)
         {
             schema.ContentItems.AddRange(news, evt);
             await schema.SaveChangesAsync();
@@ -36,14 +36,14 @@ public class TestContentHighlightConflicts
             .Options;
         await using var firstDb = new SelfServiceDbContext(options);
         await using var secondDb = new SelfServiceDbContext(options);
-        await using var firstApp = ContentCompatibilityApplication.Create(firstDb);
-        await using var secondApp = ContentCompatibilityApplication.Create(secondDb);
+        await using var firstApp = ContentApiApplication.Create(firstDb);
+        await using var secondApp = ContentApiApplication.Create(secondDb);
         using var first = firstApp.CreateClient();
         using var second = secondApp.CreateClient();
-        var requests = legacy
+        var requests = existingItems
             ? new[]
             {
-                first.PostAsync($"/news/{news.Id}/highlight", null),
+                first.PatchAsJsonAsync($"/content/{news.Id}", new { isHighlighted = true }),
                 second.PatchAsJsonAsync($"/content/{evt.Id}", new { isHighlighted = true }),
             }
             : new[]
@@ -80,8 +80,8 @@ public class TestContentHighlightConflicts
         Assert.Contains("retry", problem.GetProperty("detail").GetString()!, StringComparison.OrdinalIgnoreCase);
         schema.ChangeTracker.Clear();
         Assert.Single(await schema.ContentItems.Where(x => x.IsHighlighted).ToListAsync());
-        Assert.Equal(legacy ? 2 : 1, await schema.ContentItems.CountAsync());
-        if (legacy)
+        Assert.Equal(existingItems ? 2 : 1, await schema.ContentItems.CountAsync());
+        if (existingItems)
         {
             var unchanged = await schema.ContentItems.SingleAsync(x => !x.IsHighlighted);
             Assert.Equal("creator", unchanged.ModifiedBy);

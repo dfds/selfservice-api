@@ -72,17 +72,12 @@ public class SelfServiceDbContext : DbContext
     public DbSet<TeamCapabilityLink> TeamCapabilityLinks => Set<TeamCapabilityLink>();
     public DbSet<SelfAssessment> SelfAssessments => Set<SelfAssessment>();
     public DbSet<SelfAssessmentOption> SelfAssessmentOptions => Set<SelfAssessmentOption>();
-    public DbSet<ReleaseNote> ReleaseNotes => Set<ReleaseNote>();
-    public DbSet<ReleaseNoteHistory> ReleaseNoteHistory => Set<ReleaseNoteHistory>();
     public DbSet<RbacPermissionGrant> RbacPermissionGrants => Set<RbacPermissionGrant>();
     public DbSet<RbacRoleGrant> RbacRoleGrants => Set<RbacRoleGrant>();
     public DbSet<RbacGroup> RbacGroups => Set<RbacGroup>();
     public DbSet<RbacGroupMember> RbacGroupMembers => Set<RbacGroupMember>();
     public DbSet<RbacRole> RbacRoles => Set<RbacRole>();
     public DbSet<RbacGrantableRole> RbacGrantableRoles => Set<RbacGrantableRole>();
-    public DbSet<Event> Events => Set<Event>();
-    public DbSet<EventAttachment> EventAttachments => Set<EventAttachment>();
-    public DbSet<NewsItem> NewsItems => Set<NewsItem>();
     public DbSet<ContentItem> ContentItems => Set<ContentItem>();
     public DbSet<ContentAttachment> ContentAttachments => Set<ContentAttachment>();
     public DbSet<PrivateAsset> PrivateAssets => Set<PrivateAsset>();
@@ -158,15 +153,6 @@ public class SelfServiceDbContext : DbContext
 
         configurationBuilder.Properties<SelfAssessmentOptionId>().HaveConversion<SelfAssessmentOptionIdConverter>();
 
-        configurationBuilder.Properties<ReleaseNoteId>().HaveConversion<ReleaseNoteIdConverter>();
-
-        configurationBuilder.Properties<ReleaseNoteHistoryId>().HaveConversion<ReleaseNoteHistoryIdConverter>();
-
-        configurationBuilder.Properties<Domain.Models.EventId>().HaveConversion<EventIdConverter>();
-
-        configurationBuilder.Properties<EventAttachmentId>().HaveConversion<EventAttachmentIdConverter>();
-
-        configurationBuilder.Properties<NewsItemId>().HaveConversion<NewsItemIdConverter>();
         configurationBuilder.Properties<ContentItemId>().HaveConversion<ValueObjectGuidConverter<ContentItemId>>();
 
         configurationBuilder.Properties<PrivateAssetId>().HaveConversion<ValueObjectGuidConverter<PrivateAssetId>>();
@@ -529,39 +515,6 @@ public class SelfServiceDbContext : DbContext
             cfg.Property(x => x.RequestedBy);
         });
 
-        modelBuilder.Entity<ReleaseNote>(cfg =>
-        {
-            cfg.ToTable("ReleaseNote");
-            cfg.HasKey(x => x.Id);
-            cfg.Property(x => x.Id).ValueGeneratedNever();
-            cfg.Property(x => x.Title);
-            cfg.Property(x => x.ReleaseDate);
-            cfg.Property(x => x.Content);
-            cfg.Property(x => x.CreatedAt);
-            cfg.Property(x => x.CreatedBy);
-            cfg.Property(x => x.ModifiedAt);
-            cfg.Property(x => x.ModifiedBy);
-            cfg.Property(x => x.IsActive);
-            cfg.Property(x => x.Version);
-        });
-
-        modelBuilder.Entity<ReleaseNoteHistory>(cfg =>
-        {
-            cfg.ToTable("ReleaseNoteHistory");
-            cfg.HasKey(x => x.Id);
-            cfg.Property(x => x.Id).ValueGeneratedNever();
-            cfg.Property(x => x.ReleaseNoteId);
-            cfg.Property(x => x.Title);
-            cfg.Property(x => x.ReleaseDate);
-            cfg.Property(x => x.Content);
-            cfg.Property(x => x.CreatedAt);
-            cfg.Property(x => x.CreatedBy);
-            cfg.Property(x => x.ModifiedAt);
-            cfg.Property(x => x.ModifiedBy);
-            cfg.Property(x => x.IsActive);
-            cfg.Property(x => x.Version);
-        });
-
         modelBuilder.Entity<RbacPermissionGrant>(cfg =>
         {
             cfg.ToTable("RbacPermissionGrants");
@@ -634,49 +587,8 @@ public class SelfServiceDbContext : DbContext
             cfg.Property(x => x.CreatedAt);
         });
 
-        modelBuilder.Entity<Event>(cfg =>
-        {
-            cfg.ToTable("Event");
-            cfg.HasKey(x => x.Id);
-            cfg.Property(x => x.Id).ValueGeneratedNever();
-            cfg.Property(x => x.EventDate);
-            cfg.Property(x => x.Title);
-            cfg.Property(x => x.Description);
-            cfg.Property(x => x.Type).HasConversion<string>();
-            cfg.Property(x => x.CreatedBy);
-            cfg.Property(x => x.CreatedAt);
-            cfg.Ignore(x => x.Attachments);
-        });
-
-        modelBuilder.Entity<EventAttachment>(cfg =>
-        {
-            cfg.ToTable("EventAttachment");
-            cfg.HasKey(x => x.Id);
-            cfg.Property(x => x.Id).ValueGeneratedNever();
-            cfg.Property(x => x.EventId);
-            cfg.Property(x => x.Url);
-            cfg.Property(x => x.AttachmentType).HasConversion<string>();
-            cfg.Property(x => x.Description);
-            cfg.Property(x => x.CreatedAt);
-        });
-
         modelBuilder.ApplyConfiguration(new ContentItemConfiguration());
         modelBuilder.ApplyConfiguration(new ContentAttachmentConfiguration());
-
-        modelBuilder.Entity<NewsItem>(cfg =>
-        {
-            cfg.ToTable("NewsItem");
-            cfg.HasKey(x => x.Id);
-            cfg.Property(x => x.Id).ValueGeneratedNever();
-            cfg.Property(x => x.Title);
-            cfg.Property(x => x.Body);
-            cfg.Property(x => x.FrontpageSummary);
-            cfg.Property(x => x.DueDate);
-            cfg.Property(x => x.IsHighlighted);
-            cfg.Property(x => x.CreatedBy);
-            cfg.Property(x => x.CreatedAt);
-            cfg.Property(x => x.ModifiedAt);
-        });
 
         modelBuilder.Entity<PrivateAsset>(cfg =>
         {
