@@ -4,6 +4,7 @@ using SelfService.Domain.Models;
 using SelfService.Infrastructure.Api;
 using SelfService.Infrastructure.Api.Catalog;
 using SelfService.Infrastructure.Api.Copilot;
+using SelfService.Infrastructure.Api.OnePassword;
 
 namespace SelfService.Configuration;
 
@@ -49,5 +50,6 @@ public static class Api
         builder.Services.AddTransient<ApiResourceFactory>();
         builder.Services.AddTransient<CatalogApiResourceFactory>();
         builder.Services.AddTransient<CopilotApiResourceFactory>();
+        builder.Services.AddTransient<OnePasswordApiResourceFactory>();
     }
 }

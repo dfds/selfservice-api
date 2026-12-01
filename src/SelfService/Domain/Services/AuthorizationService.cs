@@ -121,6 +121,11 @@ public class AuthorizationService : IAuthorizationService
         return HasPermission(portalUser.Id, RbacAccessType.Global, RbacNamespace.Copilot, "read-all");
     }
 
+    public Task<bool> CanRecoverOwnOnePasswordAccount(PortalUser portalUser)
+    {
+        return HasPermission(portalUser, RbacAccessType.Global, RbacNamespace.OnePassword, "recover-own");
+    }
+
     private Task<bool> IsCloudEngineerEnabled(PortalUser portalUser, string permissionName)
     {
         if (

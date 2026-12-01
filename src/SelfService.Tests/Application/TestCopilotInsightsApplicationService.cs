@@ -85,42 +85,6 @@ public class TestCopilotInsightsApplicationService
 
     private static ClaimsPrincipal DfdsUser() => User(("preferred_username", "a@dfds.com"));
 
-    [Theory]
-    [InlineData("a@dfds.com", true)]
-    [InlineData("A@DFDS.COM", true)]
-    [InlineData("a@partner.dfds.com", true)]
-    [InlineData("a@dfds.onmicrosoft.com", true)]
-    [InlineData("a@x.dfds.onmicrosoft.com", true)]
-    [InlineData("a@notdfds.com", false)]
-    [InlineData("a@dfds.com.evil.com", false)]
-    [InlineData("a@gmail.com", false)]
-    [InlineData("a@dfds.cloud", false)]
-    [InlineData("@dfds.com", false)]
-    [InlineData("dfds.com", false)]
-    [InlineData("", false)]
-    [InlineData(null, false)]
-    public void dfds_tenant_email(string? email, bool expected)
-    {
-        Assert.Equal(expected, CopilotInsightsApplicationService.IsDfdsTenantEmail(email));
-    }
-
-    [Fact]
-    public void caller_addresses_come_from_every_claim_normalized_and_distinct()
-    {
-        var principal = User(
-            ("preferred_username", " Jane.Doe@DFDS.com "),
-            ("upn", "jadoe@dfds.com"),
-            (ClaimTypes.Upn, "jane.doe@dfds.com"),
-            (ClaimTypes.Email, "jane@gmail.com"),
-            ("email", "jane.doe@partner.dfds.com"),
-            ("name", "someone-else@dfds.com")
-        );
-
-        var addresses = CopilotInsightsApplicationService.CallerAddresses(principal);
-
-        Assert.Equal(new[] { "jane.doe@dfds.com", "jadoe@dfds.com", "jane.doe@partner.dfds.com" }, addresses);
-    }
-
     [Fact]
     public async Task own_usage_sends_all_caller_addresses()
     {

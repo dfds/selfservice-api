@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using SelfService.Domain.Models;
+using SelfService.Infrastructure.Api;
 using SelfService.Infrastructure.Api.Capabilities;
 using SelfService.Infrastructure.CopilotInsights;
 
@@ -40,16 +41,6 @@ public class CopilotInsightsApplicationService : ICopilotInsightsApplicationServ
     public static readonly TimeSpan OwnUsageTtl = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan AdminTtl = TimeSpan.FromMinutes(5);
 
-    // UPN and SMTP mail can differ; GitHub may hold either address.
-    private static readonly string[] AddressClaimTypes =
-    {
-        "preferred_username",
-        "upn",
-        ClaimTypes.Upn,
-        ClaimTypes.Email,
-        "email",
-    };
-
     private readonly ICopilotInsightsClient _client;
     private readonly CopilotInsightsCache _cache;
 
@@ -67,13 +58,12 @@ public class CopilotInsightsApplicationService : ICopilotInsightsApplicationServ
     )
     {
         var caller = principal.TryGetCallerIdentity();
-        var isApp = string.Equals(principal.FindFirst("idtyp")?.Value, "app", StringComparison.OrdinalIgnoreCase);
-        if (isApp || caller?.Type == MemberType.ServicePrincipal)
+        if (CallerAddresses.IsServicePrincipal(principal) || caller?.Type == MemberType.ServicePrincipal)
         {
             return Task.FromResult(Unmapped(CopilotUnmappedReason.ServicePrincipal));
         }
 
-        var addresses = CallerAddresses(principal);
+        var addresses = CallerAddresses.Of(principal);
         if (caller is null || addresses.Count == 0)
         {
             return Task.FromResult(Unmapped(CopilotUnmappedReason.NoDfdsEmail));
@@ -134,32 +124,6 @@ public class CopilotInsightsApplicationService : ICopilotInsightsApplicationServ
     private static CopilotResult<CopilotUserBundleDto> Unmapped(string reason) => new(null, true, ErrorCode: reason);
 
     private static string RangeKey(DateOnly from, DateOnly to) => $"{from:yyyy-MM-dd}:{to:yyyy-MM-dd}";
-
-    // Distinct DFDS addresses, normalized in claim order.
-    public static IReadOnlyList<string> CallerAddresses(ClaimsPrincipal principal)
-    {
-        var candidates = new List<string?> { principal.Identity?.Name };
-        candidates.AddRange(principal.Claims.Where(c => AddressClaimTypes.Contains(c.Type)).Select(c => c.Value));
-
-        return candidates.Select(NormalizeEmail).Where(IsDfdsTenantEmail).Distinct().Select(e => e!).ToList();
-    }
-
-    public static string? NormalizeEmail(string? email) => email?.Trim().ToLowerInvariant();
-
-    // Uses the same tenant domains as copilot-insights.
-    public static bool IsDfdsTenantEmail(string? email)
-    {
-        var at = email?.LastIndexOf('@') ?? -1;
-        if (at <= 0)
-        {
-            return false;
-        }
-
-        var domain = email![(at + 1)..].ToLowerInvariant();
-        return domain is "dfds.com" or "dfds.onmicrosoft.com"
-            || domain.EndsWith(".dfds.com", StringComparison.Ordinal)
-            || domain.EndsWith(".dfds.onmicrosoft.com", StringComparison.Ordinal);
-    }
 
     // Admin responses need the same availability flag as typed responses.
     private static CopilotProxyResponse MarkAvailable(CopilotProxyResponse response)

@@ -1612,7 +1612,8 @@ public class ApiResourceFactory
         )> capabilities,
         Member? member,
         bool isDevelopment,
-        ISet<CapabilityId>? favouritedCapabilityIds = null
+        ISet<CapabilityId>? favouritedCapabilityIds = null,
+        ResourceLink? onePassword = null
     )
     {
         return new MyProfileApiResource(
@@ -1680,7 +1681,8 @@ public class ApiResourceFactory
                     ) ?? "",
                     rel: "related",
                     allow: Allow.Post
-                )
+                ),
+                onePassword: onePassword
             )
         );
     }
