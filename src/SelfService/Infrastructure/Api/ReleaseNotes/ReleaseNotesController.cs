@@ -162,16 +162,6 @@ public class ReleaseNotesController : ControllerBase
         try
         {
             var releaseNote = await _releaseNoteService.Find(User.ToPortalUser(), parsedId);
-            if (releaseNote == null)
-            {
-                return NotFound(
-                    new ProblemDetails
-                    {
-                        Title = "Release Note Not Found",
-                        Detail = $"Release note with id {id} does not exist.",
-                    }
-                );
-            }
             return Ok(await _apiResourceFactory.Convert(releaseNote));
         }
         catch (KeyNotFoundException)

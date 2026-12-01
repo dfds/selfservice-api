@@ -36,8 +36,6 @@ public class ContentService : IContentService
         return item;
     }
 
-    public Task<ContentItem?> GetHighlighted() => _repository.GetHighlighted();
-
     [TransactionalBoundary]
     public async Task<ContentItem> Update(
         PortalUser user,
@@ -45,24 +43,6 @@ public class ContentService : IContentService
         ContentUpdate update,
         ContentType? expectedType = null
     ) => await Mutate(user, id, expectedType, _ => update, type => _authorization.CanUpdate(user, type));
-
-    [TransactionalBoundary]
-    public async Task<ContentItem> Update(
-        PortalUser user,
-        ContentItemId id,
-        Func<ContentItem, ContentUpdate> update,
-        ContentType expectedType
-    ) => await Mutate(user, id, expectedType, update, type => _authorization.CanUpdate(user, type));
-
-    [TransactionalBoundary]
-    public async Task<ContentItem> ToggleHighlight(PortalUser user, ContentItemId id, ContentType expectedType) =>
-        await Mutate(
-            user,
-            id,
-            expectedType,
-            item => new ContentUpdate { IsHighlighted = !item.IsHighlighted },
-            type => _authorization.CanUpdate(user, type)
-        );
 
     [TransactionalBoundary]
     public async Task<ContentItem> ToggleReleaseNoteStatus(PortalUser user, ContentItemId id) =>
