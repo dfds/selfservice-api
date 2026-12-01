@@ -2080,8 +2080,8 @@ public class ApiResourceFactory
                 Self = new ResourceLink(
                     href: _linkGenerator.GetUriByAction(
                         httpContext: HttpContext,
-                        action: nameof(DemoRecordingController.GetActiveSignups),
-                        controller: GetNameOf<DemoRecordingController>()
+                        action: nameof(DemoSignupController.GetActiveSignups),
+                        controller: GetNameOf<DemoSignupController>()
                     ) ?? "",
                     rel: "self",
                     allow: Allow.Get
