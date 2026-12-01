@@ -67,10 +67,9 @@ public class ContentItem : Entity<ContentItemId>
         var content = update.Content ?? Content;
         var date = update.Date ?? Date;
         var status = update.Status ?? Status;
-        var highlighted =
-            status == ContentStatus.Draft && update.IsHighlighted != true
-                ? false
-                : update.IsHighlighted ?? IsHighlighted;
+        var highlighted = update.IsHighlighted ?? IsHighlighted;
+        if (status == ContentStatus.Draft && update.IsHighlighted != true)
+            highlighted = false;
         Validate(title, content, date, status, highlighted, actor);
         if (update.Attachments != null)
             ValidateAttachments(update.Attachments);
