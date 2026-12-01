@@ -4,8 +4,8 @@ namespace SelfService.Domain.Models;
 
 public class UserSettings
 {
-    [JsonPropertyName("signedUpForDemos")]
-    public bool SignedUpForDemos { get; set; } = false;
+    [JsonPropertyName("signedUpForEvents")]
+    public bool SignedUpForEvents { get; set; } = false;
 
     [JsonPropertyName("showOnlyMyCapabilities")]
     public bool ShowOnlyMyCapabilities { get; set; } = false;
