@@ -19,4 +19,21 @@ internal static class LegacyContentProjection
             item.Status == ContentStatus.Published,
             1
         );
+
+    public static NewsItem News(ContentItem item)
+    {
+        var news = new NewsItem(
+            NewsItemId.Parse(item.Id.ToString()),
+            item.Title,
+            item.Content,
+            item.Date,
+            item.IsHighlighted,
+            item.CreatedBy,
+            item.CreatedAt,
+            item.FrontpageSummary
+        );
+        if (item.ModifiedAt != item.CreatedAt || item.ModifiedBy != item.CreatedBy)
+            news.Update(null, null, null, item.ModifiedAt, item.FrontpageSummary);
+        return news;
+    }
 }
