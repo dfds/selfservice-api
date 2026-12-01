@@ -7,6 +7,5 @@ public interface IContentRepository
     Task<ContentItem?> GetHighlighted();
     Task Add(ContentItem item);
     Task Remove(ContentItem item);
-    Task LockMutations();
     Task ClearOtherHighlights(ContentItemId exceptId, string actor, DateTime now);
 }
