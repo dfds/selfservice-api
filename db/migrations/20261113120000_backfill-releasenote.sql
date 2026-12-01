@@ -3,17 +3,6 @@
 DO $backfill$
 BEGIN
     PERFORM set_config('lock_timeout', '5s', true);
-    IF EXISTS (
-        SELECT "Id" FROM (
-            SELECT "Id" FROM "NewsItem" UNION ALL SELECT "Id" FROM "Event"
-            UNION ALL SELECT "Id" FROM "ReleaseNote"
-        ) sources GROUP BY "Id" HAVING COUNT(*) > 1
-    ) THEN
-        RAISE EXCEPTION 'Content backfill: duplicate source UUID across content types';
-    END IF;
-    IF EXISTS (SELECT 1 FROM "ContentItem" target JOIN "ReleaseNote" source ON target."Id" = source."Id") THEN
-        RAISE EXCEPTION 'Content backfill: target content UUID already exists';
-    END IF;
     INSERT INTO "ContentItem" ("Id", "Type", "Title", "Content", "Date", "Status", "FrontpageSummary",
                                "IsHighlighted", "CreatedAt", "CreatedBy", "ModifiedAt", "ModifiedBy")
     SELECT "Id", 'ReleaseNote', "Title", "Content", "ReleaseDate" AT TIME ZONE 'UTC',

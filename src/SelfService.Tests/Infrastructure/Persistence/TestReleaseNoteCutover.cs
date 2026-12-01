@@ -37,7 +37,9 @@ public class TestReleaseNoteCutover
         Assert.Equal(new DateTime(2026, 6, 2, 0, 0, 0, DateTimeKind.Utc), published.ModifiedAt);
         Assert.Equal(ContentStatus.Draft, items.Single(x => x.Title == "Draft").Status);
         Assert.Equal(2, await db.ReleaseNotes.CountAsync());
-        await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlRawAsync(script));
+        var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlRawAsync(script));
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, error.SqlState);
+        Assert.Equal("ContentItem_PK", error.ConstraintName);
         Assert.Equal(2, await db.ContentItems.CountAsync());
     }
 }
