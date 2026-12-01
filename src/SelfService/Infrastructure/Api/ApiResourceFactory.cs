@@ -6,7 +6,6 @@ using SelfService.Domain.Models;
 using SelfService.Domain.Queries;
 using SelfService.Domain.Services;
 using SelfService.Infrastructure.Api.Capabilities;
-using SelfService.Infrastructure.Api.Demos;
 using SelfService.Infrastructure.Api.Events;
 using SelfService.Infrastructure.Api.Kafka;
 using SelfService.Infrastructure.Api.Me;
@@ -2070,25 +2069,26 @@ public class ApiResourceFactory
         return result;
     }
 
-    public DemoSignupsApiResponse Convert(IEnumerable<DemoSignup> signups)
-    {
-        return new DemoSignupsApiResponse
+    public EventSignupsApiResponse Convert(
+        IEnumerable<EventSignup> signups,
+        string action = nameof(EventController.GetActiveSignups)
+    ) =>
+        new()
         {
-            Items = signups.Select(s => new DemoSignupApiResource { Email = s.Email, Name = s.Name }).ToList(),
-            Links = new DemoSignupsApiResponse.DemoSignupsApiResponseLinks
+            Items = signups.Select(s => new EventSignupApiResource(s.Email, s.Name)).ToArray(),
+            Links = new EventSignupsApiResponse.EventSignupsLinks
             {
                 Self = new ResourceLink(
                     href: _linkGenerator.GetUriByAction(
                         httpContext: HttpContext,
-                        action: nameof(DemoSignupController.GetActiveSignups),
-                        controller: GetNameOf<DemoSignupController>()
+                        action: action,
+                        controller: GetNameOf<EventController>()
                     ) ?? "",
                     rel: "self",
                     allow: Allow.Get
                 ),
             },
         };
-    }
 
     public async Task<NewsItemApiResource> Convert(NewsItem newsItem)
     {
