@@ -68,6 +68,8 @@ public static class Domain
         builder.Services.AddTransient<IDemoRecordingService, DemoRecordingService>();
         builder.Services.AddTransient<IEventService, EventService>();
         builder.Services.AddTransient<INewsItemService, NewsItemService>();
+        builder.Services.AddTransient<IContentService, ContentService>();
+        builder.Services.AddTransient<ContentAuthorization>();
         builder.Services.AddTransient<ICapabilityFilterService, CapabilityFilterService>();
         builder.Services.AddTransient<IUserFilterService, UserFilterService>();
         builder.Services.AddTransient<ITemplateRenderingService, TemplateRenderingService>();

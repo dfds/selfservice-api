@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using System.Text.Json.Serialization;
+using SelfService.Domain.Models;
 using SelfService.Infrastructure.Api;
 using SelfService.Infrastructure.Api.Catalog;
 using SelfService.Infrastructure.Api.Copilot;
@@ -31,6 +32,9 @@ public static class Api
             })
             .AddJsonOptions(options =>
             {
+                options.JsonSerializerOptions.Converters.Add(new ContentTypeJsonConverter());
+                options.JsonSerializerOptions.Converters.Add(new ContentStatusJsonConverter());
+                options.JsonSerializerOptions.Converters.Add(new ContentAttachmentTypeJsonConverter());
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
             });
 
