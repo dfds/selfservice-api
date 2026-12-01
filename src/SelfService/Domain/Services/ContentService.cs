@@ -36,6 +36,8 @@ public class ContentService : IContentService
         return item;
     }
 
+    public Task<ContentItem?> GetHighlighted() => _repository.GetHighlighted();
+
     [TransactionalBoundary]
     public async Task<ContentItem> Update(
         PortalUser user,
