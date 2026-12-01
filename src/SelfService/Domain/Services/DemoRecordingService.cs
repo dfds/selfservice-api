@@ -40,7 +40,6 @@ public class DemoRecordingService : IDemoRecordingService
             demo.CreatedBy, demo.CreatedAt, ContentStatus.Published,
             attachments: attachments, id: ContentItemId.Parse(demo.Id.ToString())
         );
-        await _contentRepository.LockMutations();
         await _contentRepository.Add(item);
         _logger.LogInformation("Created shared Event {EventId} for DemoRecording {DemoId}", item.Id, demo.Id);
         return demo;
