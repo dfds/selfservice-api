@@ -80,7 +80,6 @@ public class SelfServiceDbContext : DbContext
     public DbSet<RbacGroupMember> RbacGroupMembers => Set<RbacGroupMember>();
     public DbSet<RbacRole> RbacRoles => Set<RbacRole>();
     public DbSet<RbacGrantableRole> RbacGrantableRoles => Set<RbacGrantableRole>();
-    public DbSet<DemoRecording> DemoRecording => Set<DemoRecording>();
     public DbSet<Event> Events => Set<Event>();
     public DbSet<EventAttachment> EventAttachments => Set<EventAttachment>();
     public DbSet<NewsItem> NewsItems => Set<NewsItem>();
@@ -162,8 +161,6 @@ public class SelfServiceDbContext : DbContext
         configurationBuilder.Properties<ReleaseNoteId>().HaveConversion<ReleaseNoteIdConverter>();
 
         configurationBuilder.Properties<ReleaseNoteHistoryId>().HaveConversion<ReleaseNoteHistoryIdConverter>();
-
-        configurationBuilder.Properties<DemoRecordingId>().HaveConversion<DemoRecordingIdConverter>();
 
         configurationBuilder.Properties<Domain.Models.EventId>().HaveConversion<EventIdConverter>();
 
