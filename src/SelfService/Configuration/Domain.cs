@@ -63,6 +63,9 @@ public static class Domain
         builder.Services.AddTransient<IAuthorizationService, AuthorizationService>();
         builder.Services.AddTransient<IECRRepositoryService, ECRRepositoryService>();
         builder.Services.AddTransient<IReleaseNoteService, ReleaseNoteService>();
+        builder.Services.AddTransient<IContentService, ContentService>();
+        builder.Services.AddTransient<ContentAuthorization>();
+        builder.Services.AddTransient<SelfService.Infrastructure.Api.ReleaseNotes.LegacyReleaseNoteAdapter>();
         builder.Services.AddTransient<ISelfServiceJsonSchemaService, SelfServiceJsonSchemaService>();
         builder.Services.AddTransient<IDemoApplicationService, DemoApplicationService>();
         builder.Services.AddTransient<IDemoRecordingService, DemoRecordingService>();
