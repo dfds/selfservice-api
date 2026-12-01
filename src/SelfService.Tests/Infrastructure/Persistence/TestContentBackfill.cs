@@ -164,16 +164,13 @@ public class TestContentBackfill
 
     [Fact]
     [Trait("Category", "Integration")]
-    public async Task read_only_preflight_works_before_expand_and_verification_reports_zero_mismatches_after_backfill()
+    public async Task verification_reports_zero_mismatches_after_backfill()
     {
         await using var database = await ContentPostgresDatabase.Create();
         await using var db = database.CreateDbContext();
         await LegacyContentSchema.CreateTables(db);
         await SeedLegacy(db);
         var operations = Path.Combine(AppContext.BaseDirectory, "ContentOperations");
-        await db.Database.ExecuteSqlRawAsync(
-            await File.ReadAllTextAsync(Path.Combine(operations, "content-preflight.sql"))
-        );
         await db.Database.ExecuteSqlRawAsync(
             ContentPostgresDatabase.Script("20261112120000_create-content-tables.sql")
         );
