@@ -44,19 +44,6 @@ public class ContentRepository : IContentRepository
         return Task.CompletedTask;
     }
 
-    public async Task LockMutations()
-    {
-        if (_db.Database.CurrentTransaction == null)
-            throw new InvalidOperationException("Content mutations require a transaction.");
-        if (_db.Database.IsNpgsql())
-        {
-            // Serialize the global highlight's read/replace/write cycle, including when it is empty.
-            // Transaction-level locks release on commit/rollback, not on connection-pool return.
-            // https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS
-            await _db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(193694, 1)");
-        }
-    }
-
     public async Task ClearOtherHighlights(ContentItemId exceptId, string actor, DateTime now)
     {
         // Clear in the DB before SaveChanges can set the new row, avoiding a transient unique-index violation.
