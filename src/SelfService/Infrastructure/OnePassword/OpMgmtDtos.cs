@@ -90,7 +90,8 @@ public sealed record OpMgmtResult(
     int StatusCode,
     OpMgmtUserDto? User = null,
     string? Reason = null,
-    string? State = null
+    string? State = null,
+    int? RetryAfterSeconds = null
 )
 {
     public static OpMgmtResult Unavailable(int statusCode) => new(OpMgmtOutcome.Unavailable, statusCode);

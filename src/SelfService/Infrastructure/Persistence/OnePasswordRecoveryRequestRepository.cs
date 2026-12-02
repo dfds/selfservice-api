@@ -41,6 +41,12 @@ public class OnePasswordRecoveryRequestRepository(SelfServiceDbContext dbContext
     private IQueryable<OnePasswordRecoveryRequest> Started =>
         dbContext.OnePasswordRecoveryRequests.Where(x => x.Status == OnePasswordRecoveryStatus.Started);
 
+    private IQueryable<OnePasswordRecoveryRequest> WithoutActiveCompletion(DateTime now) =>
+        Started.Where(x => x.CompletionLeaseUntil == null || x.CompletionLeaseUntil <= now);
+
+    private IQueryable<OnePasswordRecoveryRequest> OwnedCompletion(Guid id, Guid attemptId) =>
+        Started.Where(x => x.Id == id && x.CompletionAttemptId == attemptId && x.CompletionLeaseUntil != null);
+
     public Task<OnePasswordRecoveryRequest?> FindCurrent(UserId userId) =>
         dbContext
             .OnePasswordRecoveryRequests.AsNoTracking()
@@ -55,7 +61,7 @@ public class OnePasswordRecoveryRequestRepository(SelfServiceDbContext dbContext
         int limit,
         CancellationToken cancellationToken
     ) =>
-        Started
+        WithoutActiveCompletion(now)
             .AsNoTracking()
             .Where(x => x.NextCheckAt <= now)
             .OrderBy(x => x.NextCheckAt)
@@ -69,7 +75,7 @@ public class OnePasswordRecoveryRequestRepository(SelfServiceDbContext dbContext
         DateTime nextCheckAt,
         CancellationToken cancellationToken
     ) =>
-        await Started
+        await WithoutActiveCompletion(now)
             .Where(x => x.Id == id && x.NextCheckAt <= now)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.NextCheckAt, nextCheckAt), cancellationToken) == 1;
 
@@ -80,22 +86,64 @@ public class OnePasswordRecoveryRequestRepository(SelfServiceDbContext dbContext
                 s.SetProperty(x => x.NextCheckAt, nextCheckAt).SetProperty(x => x.Error, x => error ?? x.Error)
             );
 
-    public async Task<bool> Finish(
+    public Task<bool> Finish(
         Guid id,
         OnePasswordRecoveryStatus status,
         DateTime at,
         string? completedBy = null,
+        string? error = null,
+        Guid? observedAttemptId = null
+    ) =>
+        SetTerminalStatus(
+            WithoutActiveCompletion(at).Where(x => x.Id == id && x.CompletionAttemptId == observedAttemptId),
+            status,
+            at,
+            completedBy,
+            error
+        );
+
+    public async Task<bool> ClaimCompletion(
+        Guid id,
+        Guid? observedAttemptId,
+        Guid attemptId,
+        DateTime now,
+        DateTime leaseUntil
+    ) =>
+        await WithoutActiveCompletion(now)
+            .Where(x => x.Id == id && x.CompletionAttemptId == observedAttemptId)
+            .ExecuteUpdateAsync(s =>
+                s.SetProperty(x => x.CompletionAttemptId, attemptId)
+                    .SetProperty(x => x.CompletionLeaseUntil, leaseUntil)
+            ) == 1;
+
+    public Task<bool> FinishCompletion(
+        Guid id,
+        Guid attemptId,
+        OnePasswordRecoveryStatus status,
+        DateTime at,
+        string? completedBy = null,
         string? error = null
+    ) => SetTerminalStatus(OwnedCompletion(id, attemptId), status, at, completedBy, error);
+
+    public Task ReleaseCompletion(Guid id, Guid attemptId) =>
+        OwnedCompletion(id, attemptId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.CompletionLeaseUntil, (DateTime?)null));
+
+    private static async Task<bool> SetTerminalStatus(
+        IQueryable<OnePasswordRecoveryRequest> rows,
+        OnePasswordRecoveryStatus status,
+        DateTime at,
+        string? completedBy,
+        string? error
     )
     {
-        var updated = await dbContext
-            .OnePasswordRecoveryRequests.Where(x => x.Id == id && x.Status == OnePasswordRecoveryStatus.Started)
-            .ExecuteUpdateAsync(s =>
-                s.SetProperty(x => x.Status, status)
-                    .SetProperty(x => x.CompletedAt, at)
-                    .SetProperty(x => x.CompletedBy, completedBy)
-                    .SetProperty(x => x.Error, x => error ?? x.Error)
-            );
+        var updated = await rows.ExecuteUpdateAsync(s =>
+            s.SetProperty(x => x.Status, status)
+                .SetProperty(x => x.CompletedAt, at)
+                .SetProperty(x => x.CompletedBy, completedBy)
+                .SetProperty(x => x.CompletionLeaseUntil, (DateTime?)null)
+                .SetProperty(x => x.Error, x => error ?? x.Error)
+        );
         return updated == 1;
     }
 

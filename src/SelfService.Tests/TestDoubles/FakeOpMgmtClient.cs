@@ -15,6 +15,7 @@ public class FakeOpMgmtClient : IOpMgmtClient
     public Queue<OpMgmtResult> ById { get; } = new();
     public Queue<OpMgmtResult> Begin { get; } = new();
     public Queue<OpMgmtResult> Complete { get; } = new();
+    public Func<Task<OpMgmtResult>>? CompleteHandler { get; set; }
     public OpMgmtStatusDto? Status { get; set; } = new() { CompleterHealthy = true };
 
     // Makes the next CompleteRecovery throw, once.
@@ -113,7 +114,7 @@ public class FakeOpMgmtClient : IOpMgmtClient
             ThrowOnNextComplete = false;
             throw new HttpRequestException("boom");
         }
-        return Task.FromResult(Complete.Dequeue());
+        return CompleteHandler?.Invoke() ?? Task.FromResult(Complete.Dequeue());
     }
 
     public Task<OpMgmtStatusDto?> GetStatus(CancellationToken cancellationToken = default)

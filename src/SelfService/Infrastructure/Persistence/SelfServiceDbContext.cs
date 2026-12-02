@@ -720,6 +720,7 @@ public class SelfServiceDbContext : DbContext
             cfg.Property(x => x.BeginUpdatedAt).HasConversion<ForceUtcKind>();
             cfg.Property(x => x.AcceptedUpdatedAt).HasConversion<ForceUtcKind>();
             cfg.Property(x => x.NextCheckAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.CompletionLeaseUntil).HasConversion<ForceUtcKind>();
             cfg.Ignore(x => x.Confirmed);
             cfg.HasIndex(x => new { x.UserId, x.RequestedAt })
                 .IsDescending(false, true)

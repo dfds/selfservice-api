@@ -10,21 +10,28 @@ public interface IOnePasswordRecoveryRequestRepository
     Task<bool> ClaimCheck(Guid id, DateTime now, DateTime nextCheckAt, CancellationToken cancellationToken);
     Task ScheduleCheck(Guid id, DateTime nextCheckAt, string? error = null);
 
-    /// <summary>
-    /// Moves a Started request to <paramref name="status"/>. Returns false, changing nothing, when the
-    /// request is no longer Started.
-    /// </summary>
     Task<bool> Finish(
         Guid id,
         OnePasswordRecoveryStatus status,
         DateTime at,
         string? completedBy = null,
+        string? error = null,
+        Guid? observedAttemptId = null
+    );
+
+    Task<bool> ClaimCompletion(Guid id, Guid? observedAttemptId, Guid attemptId, DateTime now, DateTime leaseUntil);
+    Task<bool> FinishCompletion(
+        Guid id,
+        Guid attemptId,
+        OnePasswordRecoveryStatus status,
+        DateTime at,
+        string? completedBy = null,
         string? error = null
     );
+    Task ReleaseCompletion(Guid id, Guid attemptId);
 
     Task<bool> Confirm(Guid id, DateTime at, DateTime lastAuthAt, DateTime beginUpdatedAt);
     Task<bool> ObserveAcceptance(Guid id, DateTime updatedAt);
 
-    // Records an error on a request that stays Started.
     Task RecordError(Guid id, string error);
 }

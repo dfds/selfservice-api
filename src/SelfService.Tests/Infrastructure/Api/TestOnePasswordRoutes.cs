@@ -245,17 +245,29 @@ public class TestOnePasswordRoutes
     {
         await using var setup = await NewApplication();
         setup.Client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
-        setup.Client.Begin.Enqueue(FakeOpMgmtClient.Refused(429, OpMgmtRefusal.Cap, OnePasswordUserState.Active));
+        setup.Client.Begin.Enqueue(
+            FakeOpMgmtClient.Refused(429, OpMgmtRefusal.Cap, OnePasswordUserState.Active) with
+            {
+                RetryAfterSeconds = 60,
+            }
+        );
         using var http = setup.Application.CreateClient();
+        http.DefaultRequestHeaders.Add("Origin", "https://portal.example.com");
 
         var response = await http.PostAsync("/me/onepassword/recovery", null);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Equal(TimeSpan.FromMinutes(1), response.Headers.RetryAfter?.Delta);
+        Assert.Contains("Retry-After", response.Headers.GetValues("Access-Control-Expose-Headers"));
         Assert.Equal("cap", (await Json(response)).GetProperty("reason").GetString());
 
         var after = await Json(await http.GetAsync("/me/onepassword"));
-        Assert.Equal("cap", after.GetProperty("eligibility").GetProperty("reason").GetString());
+        Assert.True(HasLink(after, "beginRecovery"));
         Assert.Equal("Failed", after.GetProperty("lastRequest").GetProperty("status").GetString());
+        setup.Client.Begin.Enqueue(
+            FakeOpMgmtClient.Ok(FakeOpMgmtClient.User(OnePasswordUserState.RecoveryStarted), 202)
+        );
+        Assert.Equal(HttpStatusCode.Accepted, (await http.PostAsync("/me/onepassword/recovery", null)).StatusCode);
     }
 
     [Fact]

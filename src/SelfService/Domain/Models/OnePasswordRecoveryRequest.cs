@@ -2,12 +2,8 @@ namespace SelfService.Domain.Models;
 
 public enum OnePasswordRecoveryStatus
 {
-    // The portal asked op-mgmt to begin the recovery. Until ConfirmedAt is set, it is not known whether
-    // the begin went through.
     Started,
     Completed,
-
-    // The portal stopped tracking a recovery after its 1Password state changed.
     Closed,
     Failed,
 }
@@ -20,10 +16,9 @@ public static class OnePasswordRecoveryCompletedBy
 }
 
 /// <summary>
-/// One recovery the portal started for its caller. Rows are never deleted. Status leaves
-/// <see cref="OnePasswordRecoveryStatus.Started"/> only through
-/// <see cref="IOnePasswordRecoveryRequestRepository.Finish"/>, which is conditional on the row still
-/// being Started, so the job and the Finish button can't both finish one.
+/// One recovery the portal started for its caller. A completion lease protects the row while a call
+/// to 1Password is in flight. Its attempt ID remains after release so later observations can account
+/// for a completion whose result was lost.
 /// </summary>
 public class OnePasswordRecoveryRequest : Entity<Guid>
 {
@@ -62,24 +57,22 @@ public class OnePasswordRecoveryRequest : Entity<Guid>
     public UserId UserId { get; private set; }
     public string OnePasswordUserId { get; private set; }
 
-    // The caller's address that matched the 1Password user; op-mgmt requires it on complete.
     public string OnePasswordEmail { get; private set; }
     public DateTime RequestedAt { get; private set; }
     public OnePasswordRecoveryStatus Status { get; private set; }
     public string? CompletedBy { get; private set; }
 
-    // The last failure. Set on Failed rows, and on Started rows the job will retry.
     public string? Error { get; private set; }
     public DateTime? CompletedAt { get; private set; }
 
-    // Recorded only when op-mgmt acknowledges Begin and returns the recovery state.
     public DateTime? ConfirmedAt { get; private set; }
 
-    // Accepting a recovery leaves last_auth_at unchanged.
     public DateTime? LastAuthAt { get; private set; }
     public DateTime? BeginUpdatedAt { get; private set; }
     public DateTime? AcceptedUpdatedAt { get; private set; }
     public DateTime NextCheckAt { get; private set; }
+    public Guid? CompletionAttemptId { get; private set; }
+    public DateTime? CompletionLeaseUntil { get; private set; }
 
     public bool Confirmed => ConfirmedAt is not null;
 }

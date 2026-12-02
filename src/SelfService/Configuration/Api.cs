@@ -19,7 +19,7 @@ public static class Api
                 x.AllowAnyOrigin();
                 x.AllowAnyHeader();
                 x.AllowAnyMethod();
-                //x.WithExposedHeaders("Strict-Transport-Security");
+                x.WithExposedHeaders("Retry-After");
                 x.SetIsOriginAllowedToAllowWildcardSubdomains();
                 x.SetIsOriginAllowed(_ => true);
             });

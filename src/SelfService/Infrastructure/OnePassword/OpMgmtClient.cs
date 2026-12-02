@@ -167,7 +167,7 @@ public class OpMgmtClient : IOpMgmtClient
             return OpMgmtResult.Unavailable(0);
         }
 
-        var (status, text) = response.Value;
+        var (status, text, retryAfterSeconds) = response.Value;
         try
         {
             switch (status)
@@ -188,7 +188,13 @@ public class OpMgmtClient : IOpMgmtClient
                     var error = JsonSerializer.Deserialize<OpMgmtErrorDto>(text, JsonOptions);
                     if (error?.Reason is { Length: > 0 } reason)
                     {
-                        return new OpMgmtResult(OpMgmtOutcome.Refused, status, Reason: reason, State: error.State);
+                        return new OpMgmtResult(
+                            OpMgmtOutcome.Refused,
+                            status,
+                            Reason: reason,
+                            State: error.State,
+                            RetryAfterSeconds: status == (int)HttpStatusCode.TooManyRequests ? retryAfterSeconds : null
+                        );
                     }
                     break;
                 case (int)HttpStatusCode.BadGateway:
@@ -222,7 +228,7 @@ public class OpMgmtClient : IOpMgmtClient
     // Deeper segments hold emails and 1Password user ids, which stay out of logs.
     private static string Route(string relative) => relative.Split('/', 2)[0];
 
-    private async Task<(int Status, string Body)?> Send(
+    private async Task<(int Status, string Body, int? RetryAfterSeconds)?> Send(
         HttpMethod method,
         string relative,
         object? body,
@@ -260,7 +266,12 @@ public class OpMgmtClient : IOpMgmtClient
 
             using var response = await _httpClient.SendAsync(request, cts.Token);
             var text = await response.Content.ReadAsStringAsync(cts.Token);
-            return ((int)response.StatusCode, text);
+            var retryAfter = response.Headers.RetryAfter?.Delta?.TotalSeconds;
+            return (
+                (int)response.StatusCode,
+                text,
+                retryAfter is > 0 and <= int.MaxValue ? (int)retryAfter.Value : null
+            );
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {

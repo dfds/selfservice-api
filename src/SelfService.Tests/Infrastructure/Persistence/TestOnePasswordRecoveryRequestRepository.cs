@@ -56,6 +56,37 @@ public class TestOnePasswordRecoveryRequestRepository
 
     [Fact]
     [Trait("Category", "Integration")]
+    public async Task concurrent_completions_have_one_owner_and_a_stale_check_cannot_close_the_request()
+    {
+        await using var firstFactory = new ExternalDatabaseFactory();
+        await using var secondFactory = new ExternalDatabaseFactory();
+        var first = new OnePasswordRecoveryRequestRepository(await firstFactory.CreateDbContext());
+        var second = new OnePasswordRecoveryRequestRepository(await secondFactory.CreateDbContext());
+        var request = Request(NewUser(), RequestedAt);
+        Assert.True(await first.TryAdd(request, default));
+
+        var firstAttempt = Guid.NewGuid();
+        var secondAttempt = Guid.NewGuid();
+        var deadline = RequestedAt.AddMinutes(5);
+        var claims = await Task.WhenAll(
+            first.ClaimCompletion(request.Id, null, firstAttempt, RequestedAt, deadline),
+            second.ClaimCompletion(request.Id, null, secondAttempt, RequestedAt, deadline)
+        );
+
+        Assert.Single(claims, claimed => claimed);
+        var ownerAttempt = claims[0] ? firstAttempt : secondAttempt;
+        var otherAttempt = claims[0] ? secondAttempt : firstAttempt;
+        Assert.False(await second.Finish(request.Id, OnePasswordRecoveryStatus.Closed, RequestedAt));
+        Assert.False(
+            await second.FinishCompletion(request.Id, otherAttempt, OnePasswordRecoveryStatus.Completed, RequestedAt)
+        );
+        Assert.True(
+            await first.FinishCompletion(request.Id, ownerAttempt, OnePasswordRecoveryStatus.Completed, RequestedAt)
+        );
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
     public async Task finish_moves_only_a_started_request()
     {
         await using var factory = new ExternalDatabaseFactory();

@@ -141,6 +141,21 @@ public class TestOpMgmtClient
         Assert.Equal("ACTIVE", result.State);
     }
 
+    [Fact]
+    public async Task cap_refusal_carries_the_retry_after_delay()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent("""{"reason":"cap"}"""),
+            Headers = { RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(60)) },
+        });
+
+        var result = await NewClient(handler).BeginRecovery("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "jane.doe@dfds.com", "jane");
+
+        Assert.Equal(OpMgmtOutcome.Refused, result.Outcome);
+        Assert.Equal(60, result.RetryAfterSeconds);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Forbidden, "")]
     [InlineData(HttpStatusCode.Unauthorized, "")]

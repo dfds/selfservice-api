@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using SelfService.Application;
 using SelfService.Infrastructure.Api.RBAC;
@@ -11,9 +12,8 @@ namespace SelfService.Infrastructure.Api.OnePassword;
 [Produces("application/json")]
 [ApiController]
 [SwaggerTag(
-    "Self-service recovery of the caller's own 1Password account, through op-mgmt. The account is found "
-        + "by the caller's DFDS addresses from the token, never from the request. Every route answers 404 "
-        + "while SS_OPMGMT_ENDPOINT is unset."
+    "Self-service recovery of 1Password account. The account is found "
+        + "by the caller's DFDS addresses from the token, never from the request"
 )]
 public class OnePasswordController : ControllerBase
 {
@@ -35,12 +35,7 @@ public class OnePasswordController : ControllerBase
     [HttpGet("")]
     [RequiresPermission("onepassword", "recover-own")]
     [SwaggerOperation(
-        Summary = "Get the caller's 1Password account and recovery status",
-        Description = "eligibility.reason is not-found (no 1Password account for the caller's addresses, or "
-            + "a service principal), protected (a privileged 1Password account), state (not an ACTIVE member), "
-            + "cap (op-mgmt's hourly cap refused the caller's last begin) or unavailable (op-mgmt did not "
-            + "answer). _links.beginRecovery is present only when eligible; _links.completeRecovery only when "
-            + "the state is RECOVERY_ACCEPTED and the latest request is Started.",
+        Summary = "Get 1Password account and recovery status",
         OperationId = "OnePasswordGetMe"
     )]
     [SwaggerResponse(StatusCodes.Status200OK, "The caller's account.", typeof(OnePasswordApiResource))]
@@ -60,10 +55,7 @@ public class OnePasswordController : ControllerBase
     [HttpPost("recovery")]
     [RequiresPermission("onepassword", "recover-own")]
     [SwaggerOperation(
-        Summary = "Begin recovery of the caller's 1Password account",
-        Description = "No body. Resolves the account again, records a request and asks op-mgmt to begin the "
-            + "recovery. 1Password signs the user out on every device and emails them. Error bodies carry "
-            + "reason, as in GET.",
+        Summary = "Begin recovery of 1Password account",
         OperationId = "OnePasswordBeginRecovery"
     )]
     [SwaggerResponse(
@@ -81,7 +73,7 @@ public class OnePasswordController : ControllerBase
     )]
     [SwaggerResponse(
         StatusCodes.Status429TooManyRequests,
-        "op-mgmt's hourly cap across all users is reached; reason is cap.",
+        "The recovery limit was reached. The reason is cap and Retry-After gives the estimated wait in seconds when available.",
         typeof(ProblemDetails),
         "application/json"
     )]
@@ -99,6 +91,10 @@ public class OnePasswordController : ControllerBase
         }
 
         var result = await _service.Begin(User, cancellationToken);
+        if (result is { Reason: OnePasswordIneligibility.Cap, RetryAfterSeconds: { } retryAfter })
+        {
+            Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
+        }
         return result.Outcome switch
         {
             OnePasswordActionOutcome.Ok or OnePasswordActionOutcome.Pending => StatusCode(
@@ -108,7 +104,7 @@ public class OnePasswordController : ControllerBase
             OnePasswordActionOutcome.NotEligible when result.Reason == OnePasswordIneligibility.Cap => Refusal(
                 StatusCodes.Status429TooManyRequests,
                 "Too many recoveries",
-                "Too many 1Password recoveries are in progress. Try again in an hour.",
+                "Too many 1Password recoveries have started recently. Try again when a slot opens.",
                 result.Reason
             ),
             OnePasswordActionOutcome.NotEligible => Refusal(
@@ -131,7 +127,7 @@ public class OnePasswordController : ControllerBase
     [SwaggerOperation(
         Summary = "Finish the caller's 1Password recovery",
         Description = "No body. Completes the recovery the portal started once the user has set their new "
-            + "password (RECOVERY_ACCEPTED). Takes up to a few minutes.",
+            + "password. Takes up to a few minutes.",
         OperationId = "OnePasswordFinishRecovery"
     )]
     [SwaggerResponse(StatusCodes.Status200OK, "Recovery completed.", typeof(OnePasswordApiResource))]

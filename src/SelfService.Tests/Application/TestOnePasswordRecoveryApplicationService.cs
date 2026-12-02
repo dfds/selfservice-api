@@ -206,25 +206,12 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
     }
 
     [Fact]
-    public async Task a_cap_refusal_in_the_last_hour_is_reported_as_cap()
+    public async Task a_recent_cap_refusal_does_not_make_the_account_ineligible()
     {
         _client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
         await Seed(
             OnePasswordRecoveryStatus.Failed,
             TimeSpan.FromMinutes(30),
-            OnePasswordRecoveryApplicationService.CapError
-        );
-
-        Assert.Equal(OnePasswordIneligibility.Cap, (await _service.GetOwn(Jane())).Reason);
-    }
-
-    [Fact]
-    public async Task an_older_cap_refusal_is_eligible_again()
-    {
-        _client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
-        await Seed(
-            OnePasswordRecoveryStatus.Failed,
-            TimeSpan.FromMinutes(61),
             OnePasswordRecoveryApplicationService.CapError
         );
 
@@ -518,6 +505,70 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         Assert.Equal(OnePasswordRecoveryCompletedBy.Portal, row.CompletedBy);
         Assert.Equal(Now, row.CompletedAt);
         Assert.Equal(OnePasswordRecoveryStatus.Completed, result.View.LastRequest!.Status);
+    }
+
+    [Fact]
+    public async Task job_leaves_an_active_account_alone_while_finish_is_saving_its_result()
+    {
+        var request = await Seed();
+        _client.ById.Enqueue(Accepted());
+        var active = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
+        _client.ById.Enqueue(active);
+        _client.ByEmail[Caller] = active;
+        _client.CompleteHandler = async () =>
+        {
+            await _service.CompletePending();
+            Assert.Equal(OnePasswordRecoveryStatus.Started, (await Row(request.Id)).Status);
+            return active;
+        };
+
+        var result = await _service.Finish(Jane());
+
+        Assert.Equal(OnePasswordActionOutcome.Ok, result.Outcome);
+        Assert.Single(_client.CompleteCalls);
+        var row = await Row(request.Id);
+        Assert.Equal(OnePasswordRecoveryStatus.Completed, row.Status);
+        Assert.Equal(OnePasswordRecoveryCompletedBy.Portal, row.CompletedBy);
+        Assert.Null(row.CompletionLeaseUntil);
+    }
+
+    [Fact]
+    public async Task job_does_not_attribute_a_completion_to_an_admin_when_the_finish_answer_was_lost()
+    {
+        var request = await Seed();
+        _client.ById.Enqueue(Accepted());
+        _client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
+        _client.Complete.Enqueue(OpMgmtResult.Unavailable(0));
+
+        Assert.Equal(OnePasswordActionOutcome.Failed, (await _service.Finish(Jane())).Outcome);
+        await _service.CompletePending();
+
+        var row = await Row(request.Id);
+        Assert.Equal(OnePasswordRecoveryStatus.Closed, row.Status);
+        Assert.Null(row.CompletedBy);
+        Assert.Equal(OnePasswordRecoveryApplicationService.CompletionUnverifiedError, row.Error);
+        Assert.Single(_client.CompleteCalls);
+    }
+
+    [Fact]
+    public async Task only_the_current_completion_can_save_its_result_after_a_lease_expires()
+    {
+        var request = await Seed();
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var expires = Now.AddMinutes(5);
+        Assert.True(await _repository.ClaimCompletion(request.Id, null, first, Now, expires));
+        Assert.False(await _repository.ClaimCompletion(request.Id, first, second, Now, expires));
+        Assert.False(await _repository.Finish(request.Id, OnePasswordRecoveryStatus.Closed, expires));
+
+        Assert.True(await _repository.ClaimCompletion(request.Id, first, second, expires, expires.AddMinutes(5)));
+        await _repository.ReleaseCompletion(request.Id, first);
+        Assert.False(
+            await _repository.FinishCompletion(request.Id, first, OnePasswordRecoveryStatus.Completed, expires)
+        );
+        Assert.True(
+            await _repository.FinishCompletion(request.Id, second, OnePasswordRecoveryStatus.Completed, expires)
+        );
     }
 
     [Fact]
