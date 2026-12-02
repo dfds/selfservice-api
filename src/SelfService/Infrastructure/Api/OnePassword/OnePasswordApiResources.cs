@@ -28,7 +28,7 @@ public class OnePasswordRecoveryRequestApiResource
     public string Status { get; init; } = "";
     public DateTime? CompletedAt { get; init; }
 
-    // False while a Started request waits for 1Password to show that its begin went through.
+    // True when the Begin response verified that the portal started the recovery.
     public bool Confirmed { get; init; }
 
     // A Started request in RECOVERY_STARTED older than the hinted link lifetime: the email's link may
@@ -56,6 +56,7 @@ public class OnePasswordApiResource
     public OnePasswordAccountApiResource? Account { get; init; }
     public OnePasswordEligibilityApiResource Eligibility { get; init; } = new();
     public OnePasswordRecoveryRequestApiResource? LastRequest { get; init; }
+    public bool TracksCurrentRecovery { get; init; }
 
     // True while op-mgmt reports its completer broken: recoveries can begin, but completion may wait
     // for Cloud Engineering.

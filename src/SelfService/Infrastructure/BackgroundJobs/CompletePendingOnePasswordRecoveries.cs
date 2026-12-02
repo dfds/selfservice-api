@@ -17,20 +17,18 @@ public class CompletePendingOnePasswordRecoveries : BackgroundService
         _serviceProvider = serviceProvider;
     }
 
-    // Passes start every Interval rather than an Interval after the last one ended. A pass that runs
-    // over is followed at once by the next.
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         return Task.Run(
             async () =>
             {
-                using var timer = new PeriodicTimer(Interval);
                 try
                 {
-                    do
+                    while (!stoppingToken.IsCancellationRequested)
                     {
                         await DoWork(stoppingToken);
-                    } while (await timer.WaitForNextTickAsync(stoppingToken));
+                        await Task.Delay(Interval, stoppingToken);
+                    }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
             },

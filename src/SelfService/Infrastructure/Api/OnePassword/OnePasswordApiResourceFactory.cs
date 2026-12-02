@@ -45,6 +45,7 @@ public class OnePasswordApiResourceFactory
                 }
                 : null,
             CompletionDegraded = view.CompletionDegraded,
+            TracksCurrentRecovery = view.TracksCurrentRecovery,
             Links = new OnePasswordLinks
             {
                 Self = new ResourceLink(Href(nameof(OnePasswordController.GetMe)), "self", Allow.Get),

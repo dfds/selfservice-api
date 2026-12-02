@@ -65,7 +65,8 @@ public class TestOnePasswordRoutes
             Caller,
             requestedAt,
             confirmedAt: requestedAt,
-            lastAuthAt: DateTime.Parse(FakeOpMgmtClient.LastAuth).ToUniversalTime()
+            lastAuthAt: DateTime.Parse(FakeOpMgmtClient.LastAuth).ToUniversalTime(),
+            beginUpdatedAt: FakeOpMgmtClient.RecoveryBegan
         );
         setup.DbContext.OnePasswordRecoveryRequests.Add(request);
         await setup.DbContext.SaveChangesAsync();
@@ -258,19 +259,19 @@ public class TestOnePasswordRoutes
     }
 
     [Fact]
-    public async Task begin_failure_is_a_bad_gateway()
+    public async Task begin_with_a_gateway_error_is_accepted_and_unconfirmed()
     {
         await using var setup = await NewApplication();
         setup.Client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
         setup.Client.Begin.Enqueue(OpMgmtResult.Unavailable(502));
-        setup.Client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
         using var http = setup.Application.CreateClient();
 
         var response = await http.PostAsync("/me/onepassword/recovery", null);
 
-        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var row = await setup.DbContext.OnePasswordRecoveryRequests.AsNoTracking().SingleAsync();
-        Assert.Equal(OnePasswordRecoveryStatus.Failed, row.Status);
+        Assert.Equal(OnePasswordRecoveryStatus.Started, row.Status);
+        Assert.Null(row.ConfirmedAt);
     }
 
     [Fact]
@@ -340,17 +341,18 @@ public class TestOnePasswordRoutes
     }
 
     [Fact]
-    public async Task finish_finding_the_user_active_is_ok()
+    public async Task finish_finding_the_user_active_reports_no_recovery_to_finish()
     {
         await using var setup = await NewApplication();
         await SeedStarted(setup);
         setup.Client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
-        setup.Client.Complete.Enqueue(FakeOpMgmtClient.Refused(409, OpMgmtRefusal.State, OnePasswordUserState.Active));
         using var http = setup.Application.CreateClient();
 
         var response = await http.PostAsync("/me/onepassword/recovery/complete", null);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("none", (await Json(response)).GetProperty("reason").GetString());
+        Assert.Empty(setup.Client.CompleteCalls);
     }
 
     [Fact]

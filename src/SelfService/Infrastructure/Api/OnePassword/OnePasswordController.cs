@@ -68,8 +68,7 @@ public class OnePasswordController : ControllerBase
     )]
     [SwaggerResponse(
         StatusCodes.Status202Accepted,
-        "Recovery begun, or requested with op-mgmt's answer lost (lastRequest.confirmed is false until "
-            + "1Password shows it).",
+        "Recovery begun or requested. If lastRequest.confirmed is false, the portal cannot finish it automatically.",
         typeof(OnePasswordApiResource)
     )]
     [SwaggerResponse(StatusCodes.Status403Forbidden, "Plain text: Missing permission recover-own.")]
@@ -88,7 +87,7 @@ public class OnePasswordController : ControllerBase
     )]
     [SwaggerResponse(
         StatusCodes.Status502BadGateway,
-        "op-mgmt failed or did not answer. The request is recorded as Failed.",
+        "op-mgmt failed to start the recovery.",
         typeof(ProblemDetails),
         "application/json"
     )]
@@ -131,14 +130,14 @@ public class OnePasswordController : ControllerBase
     [RequiresPermission("onepassword", "recover-own")]
     [SwaggerOperation(
         Summary = "Finish the caller's 1Password recovery",
-        Description = "No body. The \"Finish recovery\" button: completes the recovery the portal started, once "
-            + "the user has set their new password (RECOVERY_ACCEPTED). The completion job does the same "
-            + "within a minute. Takes up to a few minutes. A recovery found already completed counts as done.",
+        Description = "No body. Completes the recovery the portal started once the user has set their new "
+            + "password (RECOVERY_ACCEPTED). Takes up to a few minutes.",
         OperationId = "OnePasswordFinishRecovery"
     )]
     [SwaggerResponse(StatusCodes.Status200OK, "Recovery completed.", typeof(OnePasswordApiResource))]
     [SwaggerResponse(StatusCodes.Status403Forbidden, "Plain text: Missing permission recover-own.")]
     [SwaggerResponse(StatusCodes.Status404NotFound, "SS_OPMGMT_ENDPOINT is unset. Empty body.")]
+    [SwaggerResponse(StatusCodes.Status503ServiceUnavailable, "Another completion is running. Try again shortly.")]
     [SwaggerResponse(
         StatusCodes.Status409Conflict,
         "No recovery started from the portal is in progress (reason none), the account is protected "
@@ -161,6 +160,16 @@ public class OnePasswordController : ControllerBase
         }
 
         var result = await _service.Finish(User, cancellationToken);
+        if (result.Outcome == OnePasswordActionOutcome.Busy)
+        {
+            Response.Headers.RetryAfter = "30";
+            return Refusal(
+                StatusCodes.Status503ServiceUnavailable,
+                "Another completion is running",
+                "The portal will check your recovery again. You can also try again shortly.",
+                OpMgmtRefusal.Busy
+            );
+        }
         return result.Outcome switch
         {
             OnePasswordActionOutcome.Ok => Ok(_apiResourceFactory.Convert(result.View)),
@@ -185,7 +194,7 @@ public class OnePasswordController : ControllerBase
             _ => Refusal(
                 StatusCodes.Status502BadGateway,
                 "Recovery failed",
-                "1Password recovery could not be finished now. It will be retried automatically.",
+                "The portal could not confirm completion. It will check with 1Password again.",
                 OnePasswordIneligibility.Unavailable
             ),
         };

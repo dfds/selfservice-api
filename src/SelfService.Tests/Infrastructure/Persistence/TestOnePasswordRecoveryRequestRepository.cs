@@ -11,12 +11,12 @@ public class TestOnePasswordRecoveryRequestRepository
 
     private static UserId NewUser() => UserId.Parse($"op-recovery-{Guid.NewGuid():N}@dfds.com");
 
-    private static OnePasswordRecoveryRequest Request(UserId userId, DateTime requestedAt) =>
-        new(Guid.NewGuid(), userId, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", userId.ToString(), requestedAt);
+    private static OnePasswordRecoveryRequest Request(UserId userId, DateTime requestedAt, string? account = null) =>
+        new(Guid.NewGuid(), userId, account ?? Guid.NewGuid().ToString("N"), userId.ToString(), requestedAt);
 
     [Fact]
     [Trait("Category", "Integration")]
-    public async Task round_trips_and_finds_the_latest_request()
+    public async Task round_trips_and_prefers_an_open_request_over_a_newer_failure()
     {
         await using var factory = new ExternalDatabaseFactory();
         var db = await factory.CreateDbContext();
@@ -25,16 +25,33 @@ public class TestOnePasswordRecoveryRequestRepository
         var older = Request(userId, RequestedAt.AddDays(-1));
         var latest = Request(userId, RequestedAt);
 
-        await repository.Add(older);
-        await repository.Add(latest);
+        Assert.True(await repository.TryAdd(older, default));
+        db.OnePasswordRecoveryRequests.Add(latest);
+        await db.SaveChangesAsync();
+        await repository.Finish(latest.Id, OnePasswordRecoveryStatus.Failed, RequestedAt);
 
-        var found = await repository.FindLatest(userId);
-        Assert.Equal(latest.Id, found!.Id);
-        Assert.Equal(RequestedAt, found.RequestedAt);
+        var found = await repository.FindCurrent(userId);
+        Assert.Equal(older.Id, found!.Id);
+        Assert.Equal(older.RequestedAt, found.RequestedAt);
         Assert.Equal(DateTimeKind.Utc, found.RequestedAt.Kind);
         Assert.Equal(OnePasswordRecoveryStatus.Started, found.Status);
         Assert.Equal(userId, found.UserId);
-        Assert.Contains(await repository.GetStarted(), r => r.Id == older.Id);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task concurrent_begins_from_different_callers_can_open_only_one_row_for_the_account()
+    {
+        await using var firstFactory = new ExternalDatabaseFactory();
+        await using var secondFactory = new ExternalDatabaseFactory();
+        var first = new OnePasswordRecoveryRequestRepository(await firstFactory.CreateDbContext());
+        var second = new OnePasswordRecoveryRequestRepository(await secondFactory.CreateDbContext());
+        var account = Guid.NewGuid().ToString("N");
+        var results = await Task.WhenAll(
+            first.TryAdd(Request(NewUser(), RequestedAt, account), default),
+            second.TryAdd(Request(NewUser(), RequestedAt, account), default)
+        );
+        Assert.Single(results, allowed => allowed);
     }
 
     [Fact]
@@ -45,7 +62,7 @@ public class TestOnePasswordRecoveryRequestRepository
         var db = await factory.CreateDbContext();
         var repository = new OnePasswordRecoveryRequestRepository(db);
         var request = Request(NewUser(), RequestedAt);
-        await repository.Add(request);
+        Assert.True(await repository.TryAdd(request, default));
         await repository.RecordError(request.Id, "op-mgmt unavailable (502)");
 
         Assert.True(
@@ -71,7 +88,7 @@ public class TestOnePasswordRecoveryRequestRepository
         Assert.Equal(OnePasswordRecoveryCompletedBy.Job, stored.CompletedBy);
         Assert.Equal(RequestedAt.AddMinutes(2), stored.CompletedAt);
         Assert.Equal("op-mgmt unavailable (502)", stored.Error);
-        Assert.DoesNotContain(await repository.GetStarted(), r => r.Id == request.Id);
+        Assert.DoesNotContain(await repository.GetDue(RequestedAt, 100, default), r => r.Id == request.Id);
     }
 
     [Fact]
@@ -82,7 +99,7 @@ public class TestOnePasswordRecoveryRequestRepository
         var db = await factory.CreateDbContext();
         var repository = new OnePasswordRecoveryRequestRepository(db);
         var request = Request(NewUser(), RequestedAt);
-        await repository.Add(request);
+        Assert.True(await repository.TryAdd(request, default));
         await repository.RecordError(request.Id, "op-mgmt unavailable (502)");
 
         await repository.Finish(
@@ -107,19 +124,20 @@ public class TestOnePasswordRecoveryRequestRepository
         var repository = new OnePasswordRecoveryRequestRepository(db);
         var request = Request(NewUser(), RequestedAt);
         var finished = Request(NewUser(), RequestedAt);
-        await repository.Add(request);
-        await repository.Add(finished);
+        Assert.True(await repository.TryAdd(request, default));
+        Assert.True(await repository.TryAdd(finished, default));
         await repository.Finish(finished.Id, OnePasswordRecoveryStatus.Failed, RequestedAt);
         var lastAuth = RequestedAt.AddDays(-1);
 
-        Assert.True(await repository.Confirm(request.Id, RequestedAt.AddMinutes(1), lastAuth));
-        Assert.False(await repository.Confirm(request.Id, RequestedAt.AddMinutes(2), null));
-        Assert.False(await repository.Confirm(finished.Id, RequestedAt.AddMinutes(1), lastAuth));
+        Assert.True(await repository.Confirm(request.Id, RequestedAt.AddMinutes(1), lastAuth, RequestedAt));
+        Assert.False(await repository.Confirm(request.Id, RequestedAt.AddMinutes(2), lastAuth, RequestedAt));
+        Assert.False(await repository.Confirm(finished.Id, RequestedAt.AddMinutes(1), lastAuth, RequestedAt));
 
         var stored = await db.OnePasswordRecoveryRequests.AsNoTracking().SingleAsync(x => x.Id == request.Id);
         Assert.Equal(RequestedAt.AddMinutes(1), stored.ConfirmedAt);
         Assert.Equal(DateTimeKind.Utc, stored.ConfirmedAt!.Value.Kind);
         Assert.Equal(lastAuth, stored.LastAuthAt);
+        Assert.Equal(RequestedAt, stored.BeginUpdatedAt);
         Assert.Null(
             (await db.OnePasswordRecoveryRequests.AsNoTracking().SingleAsync(x => x.Id == finished.Id)).ConfirmedAt
         );

@@ -15,6 +15,15 @@ public static class OpMgmtRefusal
     public const string State = "state";
     public const string Type = "type";
     public const string Cap = "cap";
+    public const string Changed = "changed";
+    public const string Busy = "busy";
+}
+
+// The reason on a 502 whose completion ran for this user and failed. op itself answered, so other
+// users' calls can still succeed.
+public static class OpMgmtFailure
+{
+    public const string Completer = "completer";
 }
 
 public sealed class OpMgmtUserDto
@@ -85,4 +94,6 @@ public sealed record OpMgmtResult(
 )
 {
     public static OpMgmtResult Unavailable(int statusCode) => new(OpMgmtOutcome.Unavailable, statusCode);
+
+    public bool CompleterFailed => Outcome == OpMgmtOutcome.Unavailable && Reason == OpMgmtFailure.Completer;
 }

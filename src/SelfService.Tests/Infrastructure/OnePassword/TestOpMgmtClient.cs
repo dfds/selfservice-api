@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using SelfService.Infrastructure.OnePassword;
+using SelfService.Tests.TestDoubles;
 
 namespace SelfService.Tests.Infrastructure.OnePassword;
 
@@ -101,12 +102,14 @@ public class TestOpMgmtClient
     {
         var handler = new StubHandler(HttpStatusCode.OK, UserJson);
 
-        await NewClient(handler).CompleteRecovery("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "jane.doe@dfds.com", "jane");
+        var snapshot = FakeOpMgmtClient.User(OnePasswordUserState.RecoveryAccepted);
+        await NewClient(handler).CompleteRecovery("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "jane.doe@dfds.com", "jane", snapshot);
 
-        Assert.EndsWith(
-            "/api/v1/users/ABCDEFGHIJKLMNOPQRSTUVWXYZ/recovery/complete",
-            Assert.Single(handler.Requests).Request.RequestUri!.AbsolutePath
-        );
+        var (request, body) = Assert.Single(handler.Requests);
+        Assert.EndsWith("/api/v1/users/ABCDEFGHIJKLMNOPQRSTUVWXYZ/recovery/complete", request.RequestUri!.AbsolutePath);
+        var posted = JsonDocument.Parse(body!).RootElement;
+        Assert.Equal(snapshot.UpdatedAt, posted.GetProperty("updatedAt").GetString());
+        Assert.Equal(snapshot.LastAuthAt, posted.GetProperty("lastAuthAt").GetString());
     }
 
     [Fact]
@@ -154,6 +157,22 @@ public class TestOpMgmtClient
 
         Assert.Equal(OpMgmtOutcome.Unavailable, result.Outcome);
         Assert.Equal((int)status, result.StatusCode);
+    }
+
+    [Fact]
+    public async Task a_completer_failure_is_unavailable_with_its_reason()
+    {
+        var handler = new StubHandler(
+            HttpStatusCode.BadGateway,
+            """{"error":"recovery completion failed","reason":"completer"}"""
+        );
+
+        var result = await NewClient(handler)
+            .CompleteRecovery("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "jane.doe@dfds.com", "jane", FakeOpMgmtClient.User());
+
+        Assert.Equal(OpMgmtOutcome.Unavailable, result.Outcome);
+        Assert.True(result.CompleterFailed);
+        Assert.False(OpMgmtResult.Unavailable(502).CompleterFailed);
     }
 
     [Fact]

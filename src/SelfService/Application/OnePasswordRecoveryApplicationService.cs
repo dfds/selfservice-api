@@ -27,20 +27,19 @@ public sealed record OnePasswordAccountView(
 {
     public bool Eligible => Reason is null;
 
-    // The Finish button: the user has set their new password in a recovery this request began.
-    public bool CanFinish =>
-        Account is { State: OnePasswordUserState.RecoveryAccepted, Protected: false }
-        && LastRequest is { Status: OnePasswordRecoveryStatus.Started, Confirmed: true } request
-        && request.OnePasswordUserId == Account.Id
-        && !request.SignedInSinceConfirmed(Account.LastAuthAtUtc);
+    public bool TracksCurrentRecovery =>
+        Account is { Protected: false } account
+        && LastRequest is { Status: OnePasswordRecoveryStatus.Started } request
+        && OnePasswordRecoveryApplicationService.MatchesRecovery(request, account);
+
+    public bool CanFinish => Account is { State: OnePasswordUserState.RecoveryAccepted } && TracksCurrentRecovery;
 }
 
 public enum OnePasswordActionOutcome
 {
     Ok,
 
-    // Begin only: op-mgmt's answer was lost and 1Password's state doesn't settle whether the begin went
-    // through. The request stays Started and unconfirmed for the job to settle.
+    // Begin was not confirmed. The job can retire the row after the action deadline.
     Pending,
 
     // Reason says why; nothing was changed in 1Password.
@@ -48,6 +47,7 @@ public enum OnePasswordActionOutcome
 
     // Finish without a Started request the portal can complete.
     NoRecoveryInProgress,
+    Busy,
 
     // op-mgmt could not be reached or failed.
     Failed,
@@ -65,7 +65,7 @@ public interface IOnePasswordRecoveryApplicationService
     Task<OnePasswordActionResult> Begin(ClaimsPrincipal principal, CancellationToken cancellationToken = default);
     Task<OnePasswordActionResult> Finish(ClaimsPrincipal principal, CancellationToken cancellationToken = default);
 
-    // One pass of the completion job over every Started request.
+    // Checks a bounded batch of due requests.
     Task CompletePending(CancellationToken cancellationToken = default);
 }
 
@@ -77,15 +77,17 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
 
     // How long after a request op-mgmt can still be running its begin: the API waits ActionTimeout, and
     // op-mgmt bounds the flow below that.
-    public static readonly TimeSpan BeginWindow = OpMgmtClient.ActionTimeout + TimeSpan.FromMinutes(1);
-
-    // Allowed difference between this host's clock and 1Password's updated_at.
-    public static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan BeginWindow =
+        OpMgmtClient.ActionTimeout + OpMgmtClient.LookupTimeout + TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan FailureDelay = TimeSpan.FromMinutes(5);
+    private const int CheckBatchSize = 16;
+    private const int CompletionBatchSize = 4;
 
     public static readonly TimeSpan CapWindow = TimeSpan.FromHours(1);
     public const string CapError = "op-mgmt refused: cap";
     public const string ProtectedError = "op-mgmt refused: protected";
-    public const string NotThisRequestError = "1Password shows a recovery this request did not begin";
+    public const string NotThisRequestError = "Could not verify that this is the recovery the portal started";
 
     private readonly IOpMgmtClient _client;
     private readonly OpMgmtStatusCache _statusCache;
@@ -147,23 +149,48 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
             onePasswordEmail: email!,
             requestedAt: _systemTime.Now
         );
-        await _repository.Add(request);
+        if (!await _repository.TryAdd(request, cancellationToken))
+        {
+            var current = await Reload(userId, view);
+            return new OnePasswordActionResult(
+                OnePasswordActionOutcome.NotEligible,
+                current with
+                {
+                    Reason = OnePasswordIneligibility.State,
+                },
+                OnePasswordIneligibility.State
+            );
+        }
 
         // Not cancelled with the HTTP request: op-mgmt runs begin to the end anyway, and the row must
         // record what happened.
         var actor = userId.ToString();
         var result = await _client.BeginRecovery(account.Id, email!, actor, CancellationToken.None);
-        if (result.Outcome == OpMgmtOutcome.Ok)
+        if (result is { Outcome: OpMgmtOutcome.Ok, User: { } begun })
         {
-            // Without op-mgmt's post-begin read, the lookup just before begin is the baseline.
-            await _repository.Confirm(request.Id, _systemTime.Now, result.User!.LastAuthAtUtc ?? account.LastAuthAtUtc);
-            LogTransition(request, "began");
-            return Done(OnePasswordActionOutcome.Ok, await Begun(userId, view, result.User));
+            if (
+                result.StatusCode == StatusCodes.Status202Accepted
+                && begun.Id == request.OnePasswordUserId
+                && begun.State == OnePasswordUserState.RecoveryStarted
+                && begun.UpdatedAtUtc is { } updatedAt
+                && begun.LastAuthAtUtc is { } lastAuthAt
+            )
+            {
+                await _repository.Confirm(request.Id, _systemTime.Now, lastAuthAt, updatedAt);
+                LogTransition(request, "began");
+                return Done(OnePasswordActionOutcome.Ok, await Begun(userId, view, begun));
+            }
+
+            await _repository.RecordError(request.Id, NotThisRequestError);
+            return Done(OnePasswordActionOutcome.Pending, await Begun(userId, view, begun));
         }
 
         if (result.Outcome == OpMgmtOutcome.Unavailable)
         {
-            return await BeginUnanswered(request, userId, view, actor, result.StatusCode, cancellationToken);
+            await _repository.RecordError(request.Id, $"begin unconfirmed: op-mgmt unavailable ({result.StatusCode})");
+            LogTransition(request, "begin unconfirmed");
+            var pending = await Reload(userId, view);
+            return Done(OnePasswordActionOutcome.Pending, pending with { Reason = OnePasswordIneligibility.State });
         }
 
         var refusal = PortalReason(result.Reason);
@@ -174,7 +201,7 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
             error: refusal == OnePasswordIneligibility.Cap ? CapError : $"op-mgmt refused: {result.Reason}"
         );
         LogTransition(request, $"refused by op-mgmt: {result.Reason}");
-        var refused = await Reload(userId, view, cancellationToken);
+        var refused = await Reload(userId, view);
         return new OnePasswordActionResult(
             OnePasswordActionOutcome.NotEligible,
             refused with
@@ -183,44 +210,6 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
             },
             refusal
         );
-    }
-
-    // op-mgmt may have begun the recovery and failed afterwards, or its answer was lost. One lookup
-    // settles the common cases; otherwise the row stays unconfirmed and the job settles it.
-    private async Task<OnePasswordActionResult> BeginUnanswered(
-        OnePasswordRecoveryRequest request,
-        UserId userId,
-        OnePasswordAccountView view,
-        string actor,
-        int statusCode,
-        CancellationToken cancellationToken
-    )
-    {
-        var error = $"op-mgmt unavailable ({statusCode})";
-        var check = await _client.GetUser(request.OnePasswordUserId, actor, CancellationToken.None);
-        if (check is { Outcome: OpMgmtOutcome.Ok, User: { } user })
-        {
-            if (DatesFromRequest(request, user))
-            {
-                await _repository.Confirm(request.Id, _systemTime.Now, user.LastAuthAtUtc);
-                LogTransition(request, $"began (confirmed after an op-mgmt error, state {user.State})");
-                return Done(OnePasswordActionOutcome.Ok, await Begun(userId, view, user));
-            }
-
-            // op-mgmt answered, so its begin has ended, and the user is still ACTIVE. Without an answer,
-            // op-mgmt may still be running it.
-            if (user.State == OnePasswordUserState.Active && statusCode != 0)
-            {
-                await _repository.Finish(request.Id, OnePasswordRecoveryStatus.Failed, _systemTime.Now, error: error);
-                LogTransition(request, "failed: op-mgmt unavailable");
-                return Done(OnePasswordActionOutcome.Failed, await Reload(userId, view, cancellationToken));
-            }
-        }
-
-        await _repository.RecordError(request.Id, $"begin unconfirmed: {error}");
-        LogTransition(request, $"begin unconfirmed: {error}");
-        var pending = await Reload(userId, view, cancellationToken);
-        return Done(OnePasswordActionOutcome.Pending, pending with { Reason = OnePasswordIneligibility.State });
     }
 
     public async Task<OnePasswordActionResult> Finish(
@@ -234,7 +223,7 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
             return new OnePasswordActionResult(OnePasswordActionOutcome.NoRecoveryInProgress, none);
         }
 
-        var request = await _repository.FindLatest(userId);
+        var request = await _repository.FindCurrent(userId);
         if (request is not { Status: OnePasswordRecoveryStatus.Started })
         {
             return new OnePasswordActionResult(
@@ -258,31 +247,38 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
         var user = lookup.User!;
         if (!request.Confirmed)
         {
-            // The job confirms or fails it within a tick.
             return await Finished(OnePasswordActionOutcome.NotEligible, principal, OnePasswordIneligibility.State);
-        }
-        if (request.SignedInSinceConfirmed(user.LastAuthAtUtc))
-        {
-            return await Finished(OnePasswordActionOutcome.NoRecoveryInProgress, principal);
         }
         if (user.Protected)
         {
             await FailProtected(request, "Finish button");
             return await Finished(OnePasswordActionOutcome.NotEligible, principal, OnePasswordIneligibility.Protected);
         }
+        if (!MatchesRecovery(request, user))
+        {
+            return await Finished(OnePasswordActionOutcome.NoRecoveryInProgress, principal);
+        }
+        if (user.State != OnePasswordUserState.RecoveryAccepted)
+        {
+            return await Finished(OnePasswordActionOutcome.NotEligible, principal, OnePasswordIneligibility.State);
+        }
+        if (user.UpdatedAtUtc is not { } acceptedAt || !await _repository.ObserveAcceptance(request.Id, acceptedAt))
+        {
+            return await Finished(OnePasswordActionOutcome.NoRecoveryInProgress, principal);
+        }
 
-        // Not cancelled with the HTTP request: a completion op-mgmt finishes must still be recorded. A
-        // user already ACTIVE gets op-mgmt's 409, which counts as completed.
+        // Once started, the completion has its own deadline so the result can still be recorded.
         var result = await _client.CompleteRecovery(
             request.OnePasswordUserId,
             request.OnePasswordEmail,
             actor,
+            user,
             CancellationToken.None
         );
 
         OnePasswordActionOutcome outcome;
         string? reason = null;
-        if (IsCompleted(result))
+        if (result.Outcome == OpMgmtOutcome.Ok)
         {
             if (
                 await _repository.Finish(
@@ -299,8 +295,25 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
         }
         else if (result.Outcome == OpMgmtOutcome.Unavailable)
         {
-            await _repository.RecordError(request.Id, $"op-mgmt unavailable ({result.StatusCode})");
+            await _repository.RecordError(
+                request.Id,
+                result.CompleterFailed
+                    ? $"op-mgmt completer failed ({result.StatusCode})"
+                    : $"op-mgmt unavailable ({result.StatusCode})"
+            );
             outcome = OnePasswordActionOutcome.Failed;
+        }
+        else if (result.Reason == OpMgmtRefusal.Busy)
+        {
+            return Done(
+                OnePasswordActionOutcome.Busy,
+                new OnePasswordAccountView(user, OnePasswordIneligibility.State, request, false)
+            );
+        }
+        else if (RecoveryEnded(result))
+        {
+            await CloseChanged(request);
+            outcome = OnePasswordActionOutcome.NoRecoveryInProgress;
         }
         else
         {
@@ -322,25 +335,42 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
         string? reason = null
     ) => new(outcome, await GetOwn(principal, CancellationToken.None), reason);
 
-    // Lookups run first, so a slow completion doesn't hold up closing or confirming the other requests.
-    // The first lookup op-mgmt doesn't answer ends the pass: the rest would wait out the same timeout.
     public async Task CompletePending(CancellationToken cancellationToken = default)
     {
-        var accepted = new List<OnePasswordRecoveryRequest>();
-        foreach (var request in await _repository.GetStarted())
+        var accepted = new List<(OnePasswordRecoveryRequest Request, OpMgmtUserDto User)>();
+        var now = _systemTime.Now;
+        using var lookupBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        lookupBudget.CancelAfter(OpMgmtClient.LookupTimeout);
+        foreach (var request in await _repository.GetDue(now, CheckBatchSize, cancellationToken))
         {
-            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var step = await Check(request, cancellationToken);
-                if (step == JobStep.Retry)
+                if (!await _repository.ClaimCheck(request.Id, now, now + CheckInterval, lookupBudget.Token))
                 {
-                    break;
+                    continue;
                 }
-                if (step == JobStep.Complete)
+                var lookup = await _client.GetUser(
+                    request.OnePasswordUserId,
+                    OpMgmtClient.JobActor,
+                    lookupBudget.Token
+                );
+                if (lookup.Outcome == OpMgmtOutcome.Unavailable)
                 {
-                    accepted.Add(request);
+                    await RetryLater(request, $"op-mgmt lookup failed ({lookup.StatusCode})");
+                    if (IsServiceUnavailable(lookup))
+                    {
+                        break;
+                    }
+                    continue;
                 }
+                if (await Check(request, lookup) is { } user)
+                {
+                    accepted.Add((request, user));
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -348,12 +378,17 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
             }
         }
 
-        foreach (var request in accepted)
+        if (accepted.Count == 0 || await _statusCache.CompleterHealthy(_client, cancellationToken) == false)
+        {
+            return;
+        }
+
+        foreach (var (request, user) in accepted.Take(CompletionBatchSize))
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                if (!await Complete(request))
+                if (!await Complete(request, user))
                 {
                     break;
                 }
@@ -361,17 +396,9 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 LogJobError(ex, request);
+                await RetryLater(request, "Could not finish the recovery");
             }
         }
-    }
-
-    private enum JobStep
-    {
-        Done,
-        Complete,
-
-        // op-mgmt did not answer; the request is retried next tick.
-        Retry,
     }
 
     private void LogJobError(Exception ex, OnePasswordRecoveryRequest request) =>
@@ -383,106 +410,68 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
             request.OnePasswordUserId
         );
 
-    private async Task<JobStep> Check(OnePasswordRecoveryRequest request, CancellationToken cancellationToken)
+    private async Task<OpMgmtUserDto?> Check(OnePasswordRecoveryRequest request, OpMgmtResult lookup)
     {
-        var lookup = await _client.GetUser(request.OnePasswordUserId, OpMgmtClient.JobActor, cancellationToken);
-        switch (lookup.Outcome)
+        if (lookup.Outcome is OpMgmtOutcome.NotFound or OpMgmtOutcome.Refused)
         {
-            case OpMgmtOutcome.Unavailable:
-                _logger.LogWarning(
-                    "1Password recovery {RequestId}: op-mgmt unavailable ({StatusCode}), retrying next tick",
-                    request.Id,
-                    lookup.StatusCode
-                );
-                return JobStep.Retry;
-            case OpMgmtOutcome.NotFound:
-            case OpMgmtOutcome.Refused:
-                await FinishByJob(request, OnePasswordRecoveryStatus.Failed, error: "1Password user not found");
-                return JobStep.Done;
+            await FinishByJob(request, OnePasswordRecoveryStatus.Failed, error: "1Password user not found");
+            return null;
         }
 
         var user = lookup.User!;
-        if (!request.Confirmed)
+        var age = _systemTime.Now - request.RequestedAt;
+        if (!request.Confirmed || request.BeginUpdatedAt is null)
         {
-            if (user.InRecovery)
+            // Only the Begin response can confirm ownership. The original call may still be running.
+            if (age >= BeginWindow)
             {
-                if (!DatesFromRequest(request, user))
-                {
-                    await FinishByJob(request, OnePasswordRecoveryStatus.Failed, error: NotThisRequestError);
-                    return JobStep.Done;
-                }
-                if (await _repository.Confirm(request.Id, _systemTime.Now, user.LastAuthAtUtc))
-                {
-                    LogTransition(request, $"begin confirmed by the job, state {user.State}");
-                }
-                return await Accepted(user);
+                await FinishByJob(
+                    request,
+                    OnePasswordRecoveryStatus.Failed,
+                    error: user.InRecovery ? NotThisRequestError : $"begin unconfirmed, 1Password state {user.State}"
+                );
             }
-
-            if (user.State == OnePasswordUserState.Active && _systemTime.Now - request.RequestedAt < BeginWindow)
-            {
-                return JobStep.Done;
-            }
-            await FinishByJob(
-                request,
-                OnePasswordRecoveryStatus.Failed,
-                error: $"begin did not take effect, 1Password state {user.State}"
-            );
-            return JobStep.Done;
+            return null;
         }
 
-        if (request.SignedInSinceConfirmed(user.LastAuthAtUtc))
+        if (user.State == OnePasswordUserState.Active || (user.InRecovery && !MatchesRecovery(request, user)))
         {
-            // Signing in cancels the recovery; one in progress now was started by someone else.
-            await FinishByJob(
-                request,
-                OnePasswordRecoveryStatus.Closed,
-                completedBy: OnePasswordRecoveryCompletedBy.External,
-                error: "the user signed in after the begin"
-            );
-            return JobStep.Done;
+            await CloseChanged(request);
+            return null;
         }
 
         switch (user.State)
         {
             case OnePasswordUserState.RecoveryAccepted:
+                if (user.Protected)
+                {
+                    await FailProtected(request, "job");
+                    return null;
+                }
+                return user.UpdatedAtUtc is { } updatedAt && await _repository.ObserveAcceptance(request.Id, updatedAt)
+                    ? user
+                    : null;
             case OnePasswordUserState.RecoveryStarted:
-                return await Accepted(user);
-            case OnePasswordUserState.Active:
-                await FinishByJob(
-                    request,
-                    OnePasswordRecoveryStatus.Closed,
-                    completedBy: OnePasswordRecoveryCompletedBy.External
-                );
-                return JobStep.Done;
+                if (age >= TimeSpan.FromHours(1))
+                {
+                    var interval = age >= LinkLifetimeHint ? TimeSpan.FromHours(1) : TimeSpan.FromMinutes(15);
+                    await _repository.ScheduleCheck(request.Id, _systemTime.Now + interval);
+                }
+                return null;
             default:
                 await FinishByJob(request, OnePasswordRecoveryStatus.Failed, error: $"1Password state {user.State}");
-                return JobStep.Done;
-        }
-
-        async Task<JobStep> Accepted(OpMgmtUserDto u)
-        {
-            if (u.State != OnePasswordUserState.RecoveryAccepted)
-            {
-                return JobStep.Done;
-            }
-            if (u.Protected)
-            {
-                // op-mgmt would refuse, and post to Slack, on every tick.
-                await FailProtected(request, "job");
-                return JobStep.Done;
-            }
-            return JobStep.Complete;
+                return null;
         }
     }
 
-    // False when op-mgmt did not answer, which ends the pass.
-    private async Task<bool> Complete(OnePasswordRecoveryRequest request)
+    private async Task<bool> Complete(OnePasswordRecoveryRequest request, OpMgmtUserDto user)
     {
         // Not cancelled on shutdown: op-mgmt completes regardless, and the row must say so.
         var result = await _client.CompleteRecovery(
             request.OnePasswordUserId,
             request.OnePasswordEmail,
             OpMgmtClient.JobActor,
+            user,
             CancellationToken.None
         );
 
@@ -496,17 +485,15 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
             return true;
         }
 
-        if (IsCompleted(result))
+        if (RecoveryEnded(result))
         {
-            // The Finish button or an admin got there first. The button marks its own row; otherwise
-            // the next tick sees ACTIVE and closes it.
-            _logger.LogInformation(
-                "1Password recovery {RequestId} for {UserId} ({OnePasswordUserId}) was already completed",
-                request.Id,
-                request.UserId,
-                request.OnePasswordUserId
-            );
+            await CloseChanged(request);
             return true;
+        }
+
+        if (result.Reason == OpMgmtRefusal.Busy)
+        {
+            return false;
         }
 
         if (result.Outcome == OpMgmtOutcome.NotFound)
@@ -525,20 +512,38 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
             return true;
         }
 
-        var error =
-            result.Outcome == OpMgmtOutcome.Unavailable
-                ? $"op-mgmt unavailable ({result.StatusCode})"
-                : $"op-mgmt refused: {result.Reason}, state {result.State}";
-        await _repository.RecordError(request.Id, error);
+        var error = result switch
+        {
+            { CompleterFailed: true } => $"op-mgmt completer failed ({result.StatusCode})",
+            { Outcome: OpMgmtOutcome.Unavailable } => $"op-mgmt unavailable ({result.StatusCode})",
+            _ => $"op-mgmt refused: {result.Reason}, state {result.State}",
+        };
+        await RetryLater(request, error);
+        return !IsServiceUnavailable(result);
+    }
+
+    private async Task RetryLater(OnePasswordRecoveryRequest request, string error)
+    {
+        await _repository.ScheduleCheck(request.Id, _systemTime.Now + FailureDelay, error);
         _logger.LogWarning(
-            "1Password recovery {RequestId} for {UserId} ({OnePasswordUserId}) not completed, retrying next tick: {Error}",
+            "1Password recovery {RequestId} for {UserId} ({OnePasswordUserId}) will retry: {Error}",
             request.Id,
             request.UserId,
             request.OnePasswordUserId,
             error
         );
-        return result.Outcome != OpMgmtOutcome.Unavailable;
     }
+
+    private static bool IsServiceUnavailable(OpMgmtResult result) =>
+        result.Outcome == OpMgmtOutcome.Unavailable && result.StatusCode is 0 or 401 or 403 or 503;
+
+    private Task CloseChanged(OnePasswordRecoveryRequest request) =>
+        FinishByJob(
+            request,
+            OnePasswordRecoveryStatus.Closed,
+            completedBy: OnePasswordRecoveryCompletedBy.External,
+            error: NotThisRequestError
+        );
 
     // A protected account's recovery can only be finished by an administrator, so retrying is pointless.
     private async Task FailProtected(OnePasswordRecoveryRequest request, string by)
@@ -556,26 +561,22 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
         }
     }
 
-    // Whether the user's current recovery can be the one this unconfirmed request asked for: it began
-    // within BeginWindow of the request. An accepted recovery's updated_at is the acceptance, so only
-    // its lower bound is checked.
-    private bool DatesFromRequest(OnePasswordRecoveryRequest request, OpMgmtUserDto user)
-    {
-        if (!user.InRecovery)
-        {
-            return false;
-        }
-        if (user.UpdatedAtUtc is not { } changed)
-        {
-            return _systemTime.Now - request.RequestedAt < BeginWindow;
-        }
-        if (changed < request.RequestedAt - ClockSkew)
-        {
-            return false;
-        }
-        return user.State == OnePasswordUserState.RecoveryAccepted
-            || changed <= request.RequestedAt + BeginWindow + ClockSkew;
-    }
+    internal static bool MatchesRecovery(OnePasswordRecoveryRequest request, OpMgmtUserDto user) =>
+        request.Confirmed
+        && request.OnePasswordUserId == user.Id
+        && request.BeginUpdatedAt is { } begin
+        && request.LastAuthAt is { } baseline
+        && user.LastAuthAtUtc == baseline
+        && user.UpdatedAtUtc is { } updated
+        && (
+            user.State switch
+            {
+                OnePasswordUserState.RecoveryStarted => updated == begin && request.AcceptedUpdatedAt is null,
+                OnePasswordUserState.RecoveryAccepted => updated >= begin
+                    && (request.AcceptedUpdatedAt is null || updated == request.AcceptedUpdatedAt),
+                _ => false,
+            }
+        );
 
     private async Task FinishByJob(
         OnePasswordRecoveryRequest request,
@@ -599,9 +600,8 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
             transition
         );
 
-    // 200 from complete, or 409 because the user is already ACTIVE.
-    private static bool IsCompleted(OpMgmtResult result) =>
-        result.Outcome == OpMgmtOutcome.Ok
+    private static bool RecoveryEnded(OpMgmtResult result) =>
+        result is { Outcome: OpMgmtOutcome.Refused, Reason: OpMgmtRefusal.Changed }
         || result
             is { Outcome: OpMgmtOutcome.Refused, Reason: OpMgmtRefusal.State, State: OnePasswordUserState.Active };
 
@@ -644,6 +644,9 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
                     return (result.User, address, null);
                 case OpMgmtOutcome.NotFound:
                     continue;
+                case OpMgmtOutcome.Unavailable when result.StatusCode is 0 or >= 500:
+                    // op-mgmt is down or its CLI failed; the next address would wait the same timeout.
+                    return (null, null, OnePasswordIneligibility.Unavailable);
                 default:
                     unavailable = true;
                     continue;
@@ -660,7 +663,7 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
         CancellationToken cancellationToken
     )
     {
-        var lastRequest = await _repository.FindLatest(userId);
+        var lastRequest = await _repository.FindCurrent(userId);
         var healthy = await _statusCache.CompleterHealthy(_client, cancellationToken);
         return new OnePasswordAccountView(
             account,
@@ -674,6 +677,7 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
     private bool LinkMayHaveExpired(OpMgmtUserDto? account, OnePasswordRecoveryRequest? request) =>
         account is { State: OnePasswordUserState.RecoveryStarted }
         && request is { Status: OnePasswordRecoveryStatus.Started }
+        && MatchesRecovery(request, account)
         && _systemTime.Now - request.RequestedAt > LinkLifetimeHint;
 
     private string? Eligibility(OpMgmtUserDto account, OnePasswordRecoveryRequest? lastRequest)
@@ -704,11 +708,11 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
         return null;
     }
 
-    private async Task<OnePasswordAccountView> Reload(
-        UserId userId,
-        OnePasswordAccountView view,
-        CancellationToken cancellationToken
-    ) => view with { LastRequest = await _repository.FindLatest(userId) };
+    private async Task<OnePasswordAccountView> Reload(UserId userId, OnePasswordAccountView view) =>
+        view with
+        {
+            LastRequest = await _repository.FindCurrent(userId),
+        };
 
     // The user is no longer ACTIVE, so no further begin is offered.
     private async Task<OnePasswordAccountView> Begun(
@@ -719,7 +723,7 @@ public class OnePasswordRecoveryApplicationService : IOnePasswordRecoveryApplica
         view with
         {
             Account = account,
-            LastRequest = await _repository.FindLatest(userId),
+            LastRequest = await _repository.FindCurrent(userId),
             Reason = OnePasswordIneligibility.State,
         };
 

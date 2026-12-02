@@ -23,12 +23,12 @@ public interface IOpMgmtClient
         CancellationToken cancellationToken = default
     );
 
-    // Ok only when the user is ACTIVE afterwards. A 409 whose State is ACTIVE means the recovery was
-    // already completed, by the other of the job and the Finish button or by an admin.
+    // The accepted snapshot is checked again by op-mgmt before touching 1Password.
     Task<OpMgmtResult> CompleteRecovery(
         string id,
         string email,
         string actingUser,
+        OpMgmtUserDto snapshot,
         CancellationToken cancellationToken = default
     );
 
@@ -109,12 +109,18 @@ public class OpMgmtClient : IOpMgmtClient
         string id,
         string email,
         string actingUser,
+        OpMgmtUserDto snapshot,
         CancellationToken cancellationToken = default
     ) =>
         UserCall(
             HttpMethod.Post,
             $"users/{Uri.EscapeDataString(id)}/recovery/complete",
-            new { email },
+            new
+            {
+                email,
+                snapshot.UpdatedAt,
+                snapshot.LastAuthAt,
+            },
             actingUser,
             ActionTimeout,
             cancellationToken
@@ -185,6 +191,21 @@ public class OpMgmtClient : IOpMgmtClient
                         return new OpMgmtResult(OpMgmtOutcome.Refused, status, Reason: reason, State: error.State);
                     }
                     break;
+                case (int)HttpStatusCode.BadGateway:
+                    var failure = JsonSerializer.Deserialize<OpMgmtErrorDto>(text, JsonOptions);
+                    if (failure?.Reason == OpMgmtFailure.Completer)
+                    {
+                        _logger.LogWarning("op-mgmt's completer failed for {Method} {Route}", method, Route(relative));
+                        return new OpMgmtResult(OpMgmtOutcome.Unavailable, status, Reason: OpMgmtFailure.Completer);
+                    }
+                    break;
+                case (int)HttpStatusCode.ServiceUnavailable:
+                    var busy = JsonSerializer.Deserialize<OpMgmtErrorDto>(text, JsonOptions);
+                    if (busy?.Reason == OpMgmtRefusal.Busy)
+                    {
+                        return new OpMgmtResult(OpMgmtOutcome.Refused, status, Reason: OpMgmtRefusal.Busy);
+                    }
+                    break;
             }
         }
         catch (JsonException ex)
@@ -216,7 +237,7 @@ public class OpMgmtClient : IOpMgmtClient
         }
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(timeout);
+        cts.CancelAfter(LookupTimeout);
         try
         {
             using var request = new HttpRequestMessage(method, new Uri(_config.Endpoint, "api/v1/" + relative));
@@ -226,10 +247,15 @@ public class OpMgmtClient : IOpMgmtClient
                 request.Content = JsonContent.Create(body);
             }
 
-            var token = await _tokenProvider.GetAccessToken(cts.Token);
+            var token = await _tokenProvider.GetAccessToken(cts.Token).WaitAsync(cts.Token);
             if (token is not null)
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+            if (timeout != LookupTimeout)
+            {
+                cts.Token.ThrowIfCancellationRequested();
+                cts.CancelAfter(timeout);
             }
 
             using var response = await _httpClient.SendAsync(request, cts.Token);

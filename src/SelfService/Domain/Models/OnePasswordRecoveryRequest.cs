@@ -7,8 +7,7 @@ public enum OnePasswordRecoveryStatus
     Started,
     Completed,
 
-    // The recovery ended without us: an admin completed it in the web UI, or the user cancelled it by
-    // signing in with their old credentials. 1Password doesn't say which.
+    // The portal stopped tracking a recovery after its 1Password state changed.
     Closed,
     Failed,
 }
@@ -39,7 +38,9 @@ public class OnePasswordRecoveryRequest : Entity<Guid>
         string? error = null,
         DateTime? completedAt = null,
         DateTime? confirmedAt = null,
-        DateTime? lastAuthAt = null
+        DateTime? lastAuthAt = null,
+        DateTime? beginUpdatedAt = null,
+        DateTime? acceptedUpdatedAt = null
     )
         : base(id)
     {
@@ -53,6 +54,9 @@ public class OnePasswordRecoveryRequest : Entity<Guid>
         CompletedAt = completedAt;
         ConfirmedAt = confirmedAt;
         LastAuthAt = lastAuthAt;
+        BeginUpdatedAt = beginUpdatedAt;
+        AcceptedUpdatedAt = acceptedUpdatedAt;
+        NextCheckAt = requestedAt;
     }
 
     public UserId UserId { get; private set; }
@@ -68,17 +72,14 @@ public class OnePasswordRecoveryRequest : Entity<Guid>
     public string? Error { get; private set; }
     public DateTime? CompletedAt { get; private set; }
 
-    // When the API learnt that 1Password's recovery is this request's: op-mgmt answered the begin, or a
-    // lookup found a recovery dated from this request. The job and the Finish button complete only
-    // confirmed requests.
+    // Recorded only when op-mgmt acknowledges Begin and returns the recovery state.
     public DateTime? ConfirmedAt { get; private set; }
 
-    // 1Password's last_auth_at at confirmation. Begin signs the user out everywhere and accepting
-    // leaves it unchanged, so a later value means the user signed in, which cancels the recovery: any
-    // recovery seen after that was started by someone else.
+    // Accepting a recovery leaves last_auth_at unchanged.
     public DateTime? LastAuthAt { get; private set; }
+    public DateTime? BeginUpdatedAt { get; private set; }
+    public DateTime? AcceptedUpdatedAt { get; private set; }
+    public DateTime NextCheckAt { get; private set; }
 
     public bool Confirmed => ConfirmedAt is not null;
-
-    public bool SignedInSinceConfirmed(DateTime? lastAuthAt) => LastAuthAt is { } then && lastAuthAt > then;
 }

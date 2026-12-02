@@ -6,6 +6,7 @@ public class FakeOpMgmtClient : IOpMgmtClient
 {
     // 1Password's last_auth_at for users built with User(), unless given.
     public const string LastAuth = "2026-11-29T12:00:00Z";
+    public static readonly DateTime RecoveryBegan = new(2026, 11, 30, 11, 50, 0, DateTimeKind.Utc);
 
     // By-email answers by address; an address without one is a 404.
     public Dictionary<string, OpMgmtResult> ByEmail { get; } = new();
@@ -45,7 +46,17 @@ public class FakeOpMgmtClient : IOpMgmtClient
             State = state,
             Type = type,
             Protected = isProtected,
-            UpdatedAt = updatedAt?.ToString("O"),
+            UpdatedAt = (
+                updatedAt
+                ?? (
+                    state switch
+                    {
+                        OnePasswordUserState.RecoveryStarted => RecoveryBegan,
+                        OnePasswordUserState.RecoveryAccepted => RecoveryBegan.AddMinutes(9),
+                        _ => (DateTime?)null,
+                    }
+                )
+            )?.ToString("O"),
             LastAuthAt = lastAuthAt,
         };
 
@@ -91,6 +102,7 @@ public class FakeOpMgmtClient : IOpMgmtClient
         string id,
         string email,
         string actingUser,
+        OpMgmtUserDto snapshot,
         CancellationToken cancellationToken = default
     )
     {
