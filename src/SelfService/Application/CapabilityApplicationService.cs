@@ -1,5 +1,4 @@
 ﻿using System.Runtime.Intrinsics.X86;
-using System.Text;
 using System.Text.Json.Nodes;
 using SelfService.Domain;
 using SelfService.Domain.Events;
@@ -19,7 +18,6 @@ public class CapabilityApplicationService : ICapabilityApplicationService
     private readonly ISelfAssessmentOptionRepository _selfAssessmentOptionRepository;
     private readonly IMembershipRepository _membershipRepository;
     private readonly IFavouriteRepository _favouriteRepository;
-    private readonly ITicketingSystem _ticketingSystem;
     private readonly SystemTime _systemTime;
     private readonly ISelfServiceJsonSchemaService _selfServiceJsonSchemaService;
     private readonly IConfigurationLevelService _configurationLevelService;
@@ -37,7 +35,6 @@ public class CapabilityApplicationService : ICapabilityApplicationService
         ISelfAssessmentOptionRepository selfAssessmentOptionRepository,
         IMembershipRepository membershipRepository,
         IFavouriteRepository favouriteRepository,
-        ITicketingSystem ticketingSystem,
         SystemTime systemTime,
         ISelfServiceJsonSchemaService selfServiceJsonSchemaService,
         IConfigurationLevelService configurationLevelService,
@@ -52,7 +49,6 @@ public class CapabilityApplicationService : ICapabilityApplicationService
         _kafkaClusterAccessRepository = kafkaClusterAccessRepository;
         _membershipRepository = membershipRepository;
         _favouriteRepository = favouriteRepository;
-        _ticketingSystem = ticketingSystem;
         _systemTime = systemTime;
         _selfServiceJsonSchemaService = selfServiceJsonSchemaService;
         _configurationLevelService = configurationLevelService;
@@ -244,31 +240,6 @@ public class CapabilityApplicationService : ICapabilityApplicationService
         var pendingCapabilities = await _capabilityRepository.GetAllPendingDeletionFor(days: PendingDaysUntilDeletion);
         foreach (var capability in pendingCapabilities)
         {
-            var sb = new StringBuilder();
-            sb.AppendLine("*Capability Deletion Request*");
-            sb.AppendLine(
-                "The following capability has been pending deletion for 7 days and will be deleted in 24 hours:"
-            );
-            sb.AppendFormat("Capability Name: {0}", capability.Name);
-            sb.AppendLine();
-            sb.AppendFormat("Capability Id: {0}", capability.Id);
-            sb.AppendLine();
-            sb.AppendFormat("Deletion Requested by user: {0}", capability.ModifiedBy);
-            sb.AppendLine();
-            sb.AppendFormat("Originally Created by user: {0}", capability.CreatedBy);
-            sb.AppendLine();
-            var message = sb.ToString();
-
-            var headers = new Dictionary<string, string>();
-            headers["TICKET_TYPE"] = TopdeskTicketType.CapabilityDeletionRequest;
-            headers["CAPABILITY_NAME"] = capability.Name;
-            headers["CAPABILITY_ID"] = capability.Id;
-            headers["CAPABILITY_CREATED_BY"] = capability.CreatedBy;
-            headers["DELETION_REQUESTED_AT"] = capability.ModifiedAt.ToString();
-            headers["DELETION_REQUESTED_BY"] = capability.ModifiedBy;
-
-            await _ticketingSystem.CreateTicket(message, headers);
-
             capability.RaiseEvent(
                 new CapabilityReadyForDeletion
                 {

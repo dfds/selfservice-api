@@ -3,7 +3,6 @@ namespace SelfService.Domain.Models;
 public class TopdeskTicketType : ValueObject
 {
     public static readonly TopdeskTicketType AwsAccountRequest = new("AWS_ACCOUNT_REQUEST");
-    public static readonly TopdeskTicketType CapabilityDeletionRequest = new("CAPABILITY_DELETION_REQUEST");
 
     private TopdeskTicketType(string type)
     {
