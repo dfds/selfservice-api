@@ -15,16 +15,19 @@ public class EventController : ControllerBase
     private readonly ApiResourceFactory _apiResourceFactory;
     private readonly LegacyEventAdapter _eventService;
     private readonly IAuthorizationService _authorizationService;
+    private readonly IEventSignupService _eventSignups;
 
     public EventController(
         ApiResourceFactory apiResourceFactory,
         LegacyEventAdapter eventService,
-        IAuthorizationService authorizationService
+        IAuthorizationService authorizationService,
+        IEventSignupService eventSignups
     )
     {
         _apiResourceFactory = apiResourceFactory;
         _eventService = eventService;
         _authorizationService = authorizationService;
+        _eventSignups = eventSignups;
     }
 
     [HttpGet("")]
@@ -217,6 +220,27 @@ public class EventController : ControllerBase
                 new ProblemDetails { Title = "Not Found", Detail = $"Event with id '{id}' was not found." }
             );
         }
+    }
+
+    [HttpGet("signups")]
+    [ProducesResponseType(typeof(EventSignupsApiResponse), StatusCodes.Status200OK)]
+    public Task<IActionResult> GetActiveSignups() => ReadSignups(nameof(GetActiveSignups));
+
+    // Only the frontend-used signup route survives; this does not restore demo-recording CRUD.
+    [HttpGet("/demos/signups")]
+    [ProducesResponseType(typeof(EventSignupsApiResponse), StatusCodes.Status200OK)]
+    public Task<IActionResult> GetLegacySignups() => ReadSignups(nameof(GetLegacySignups));
+
+    private async Task<IActionResult> ReadSignups(string action)
+    {
+        if (!User.TryGetUserId(out _))
+            return Unauthorized(
+                new ProblemDetails { Title = "Unauthorized", Detail = "You are not authorized to perform this action" }
+            );
+        // Preserve the existing signup-list authorization; this endpoint exposes member email addresses.
+        if (!await _authorizationService.CanSynchronizeAwsECRAndDatabaseECR(User.ToPortalUser()))
+            return Unauthorized();
+        return Ok(_apiResourceFactory.Convert(await _eventSignups.GetActiveSignups(), action));
     }
 
     [HttpGet("upcoming")]
