@@ -12,7 +12,13 @@ public class ContentController : ControllerBase
 {
     private readonly IContentService _service;
 
-    public ContentController(IContentService service) => _service = service;
+    private readonly ApiResourceFactory _apiResourceFactory;
+
+    public ContentController(IContentService service, ApiResourceFactory apiResourceFactory)
+    {
+        _service = service;
+        _apiResourceFactory = apiResourceFactory;
+    }
 
     [HttpGet("")]
     [ProducesResponseType(typeof(ContentListApiResource), StatusCodes.Status200OK)]
@@ -26,7 +32,7 @@ public class ContentController : ControllerBase
             )
                 return BadRequest(new ProblemDetails { Title = "Invalid content filter." });
             var items = await _service.List(User.ToPortalUser(), type, status);
-            return Ok(new ContentListApiResource(items.Select(ContentItemApiResource.From).ToArray()));
+            return Ok(await _apiResourceFactory.ConvertContent(items, type, status));
         });
 
     [HttpGet("{id:guid}")]
@@ -35,7 +41,7 @@ public class ContentController : ControllerBase
         Execute(async () =>
         {
             var item = await _service.Find(User.ToPortalUser(), ContentItemId.NewFrom(id));
-            return item == null ? NotFound() : Ok(ContentItemApiResource.From(item));
+            return item == null ? NotFound() : Ok(await _apiResourceFactory.Convert(item));
         });
 
     [HttpGet("highlighted")]
@@ -47,7 +53,12 @@ public class ContentController : ControllerBase
             var item = await _service.GetHighlighted();
             return item == null
                 ? NoContent()
-                : Ok(ContentItemApiResource.From(item) with { FrontpageSummary = item.EffectiveFrontpageSummary });
+                : Ok(
+                    (await _apiResourceFactory.Convert(item)) with
+                    {
+                        FrontpageSummary = item.EffectiveFrontpageSummary,
+                    }
+                );
         });
 
     [HttpPost("")]
@@ -58,7 +69,7 @@ public class ContentController : ControllerBase
             if (!ModelState.IsValid || request == null)
                 return ValidationProblem(ModelState);
             var item = await _service.Create(User.ToPortalUser(), request.ToDomain());
-            return CreatedAtAction(nameof(Get), new { id = (Guid)item.Id }, ContentItemApiResource.From(item));
+            return CreatedAtAction(nameof(Get), new { id = (Guid)item.Id }, await _apiResourceFactory.Convert(item));
         });
 
     [HttpPatch("{id:guid}")]
@@ -69,7 +80,7 @@ public class ContentController : ControllerBase
             if (!ModelState.IsValid || request == null)
                 return ValidationProblem(ModelState);
             var item = await _service.Update(User.ToPortalUser(), ContentItemId.NewFrom(id), request.ToDomain());
-            return Ok(ContentItemApiResource.From(item));
+            return Ok(await _apiResourceFactory.Convert(item));
         });
 
     [HttpDelete("{id:guid}")]

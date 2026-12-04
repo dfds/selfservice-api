@@ -6,6 +6,7 @@ using SelfService.Domain.Models;
 using SelfService.Domain.Queries;
 using SelfService.Domain.Services;
 using SelfService.Infrastructure.Api.Capabilities;
+using SelfService.Infrastructure.Api.Content;
 using SelfService.Infrastructure.Api.Events;
 using SelfService.Infrastructure.Api.Kafka;
 using SelfService.Infrastructure.Api.Me;
@@ -71,6 +72,99 @@ public class ApiResourceFactory
     /// <returns>Name on controller that adheres to the default naming convention (e.g. "FooController" -> "Foo").</returns>
     private static string GetNameOf<TController>()
         where TController : ControllerBase => typeof(TController).Name.Replace("Controller", "");
+
+    public async Task<ContentItemApiResource> Convert(ContentItem item)
+    {
+        var authorization = new ContentAuthorization(_authorizationService);
+        return ConvertContentItem(
+            item,
+            await authorization.CanUpdate(PortalUser, item.Type),
+            await authorization.CanDelete(PortalUser, item.Type)
+        );
+    }
+
+    private ContentItemApiResource ConvertContentItem(ContentItem item, bool canUpdate, bool canDelete)
+    {
+        var allow = Allow.Get;
+        if (canUpdate)
+            allow += Patch;
+        if (canDelete)
+            allow += Delete;
+
+        return ContentItemApiResource.From(
+            item,
+            new ContentItemApiResource.ContentItemLinks(
+                new ResourceLink(
+                    _linkGenerator.GetUriByAction(
+                        HttpContext,
+                        nameof(ContentController.Get),
+                        GetNameOf<ContentController>(),
+                        new { id = (Guid)item.Id }
+                    ) ?? "",
+                    "self",
+                    allow
+                )
+            )
+        );
+    }
+
+    public async Task<ContentListApiResource> ConvertContent(
+        IEnumerable<ContentItem> items,
+        ContentType? type,
+        ContentStatus? status
+    )
+    {
+        var authorization = new ContentAuthorization(_authorizationService);
+        var allow = Allow.Get;
+        foreach (var contentType in type.HasValue ? new[] { type.Value } : Enum.GetValues<ContentType>())
+        {
+            if (await authorization.CanCreate(PortalUser, contentType))
+            {
+                allow += Post;
+                break;
+            }
+        }
+
+        var permissions = new Dictionary<ContentType, (bool CanUpdate, bool CanDelete)>();
+        var resources = new List<ContentItemApiResource>();
+        foreach (var item in items)
+        {
+            if (!permissions.TryGetValue(item.Type, out var permission))
+            {
+                permission = (
+                    await authorization.CanUpdate(PortalUser, item.Type),
+                    await authorization.CanDelete(PortalUser, item.Type)
+                );
+                permissions.Add(item.Type, permission);
+            }
+            resources.Add(ConvertContentItem(item, permission.CanUpdate, permission.CanDelete));
+        }
+
+        return new ContentListApiResource(
+            resources.ToArray(),
+            new ContentListApiResource.ContentListLinks(
+                new ResourceLink(
+                    _linkGenerator.GetUriByAction(
+                        HttpContext,
+                        nameof(ContentController.List),
+                        GetNameOf<ContentController>(),
+                        new { type, status }
+                    ) ?? "",
+                    "self",
+                    allow
+                ),
+                new ResourceLink(
+                    _linkGenerator.GetUriByAction(
+                        HttpContext,
+                        nameof(ContentController.Highlighted),
+                        GetNameOf<ContentController>()
+                    ) ?? "",
+                    "highlighted",
+                    Allow.Get
+                )
+            )
+        );
+    }
 
     public async Task<KafkaTopicApiResource> Convert(KafkaTopic topic)
     {
