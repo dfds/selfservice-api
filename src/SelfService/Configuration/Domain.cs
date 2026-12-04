@@ -64,12 +64,12 @@ public static class Domain
         builder.Services.AddTransient<IECRRepositoryService, ECRRepositoryService>();
         builder.Services.AddTransient<IContentService, ContentService>();
         builder.Services.AddTransient<ContentAuthorization>();
+        builder.Services.AddTransient<SelfService.Infrastructure.Api.Events.LegacyEventAdapter>();
         builder.Services.AddTransient<SelfService.Infrastructure.Api.News.LegacyNewsAdapter>();
         builder.Services.AddTransient<SelfService.Infrastructure.Api.ReleaseNotes.LegacyReleaseNoteAdapter>();
         builder.Services.AddTransient<ISelfServiceJsonSchemaService, SelfServiceJsonSchemaService>();
         builder.Services.AddTransient<IDemoApplicationService, DemoApplicationService>();
         builder.Services.AddTransient<IDemoRecordingService, DemoRecordingService>();
-        builder.Services.AddTransient<IEventService, EventService>();
         builder.Services.AddTransient<ICapabilityFilterService, CapabilityFilterService>();
         builder.Services.AddTransient<IUserFilterService, UserFilterService>();
         builder.Services.AddTransient<ITemplateRenderingService, TemplateRenderingService>();
