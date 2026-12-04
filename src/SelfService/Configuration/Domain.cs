@@ -111,6 +111,7 @@ public static class Domain
         builder.Services.AddTransient<IEventRepository, EventRepository>();
         builder.Services.AddTransient<IEventAttachmentRepository, EventAttachmentRepository>();
         builder.Services.AddTransient<INewsItemRepository, NewsItemRepository>();
+        builder.Services.AddTransient<IContentRepository, ContentRepository>();
         builder.Services.AddTransient<IEmailCampaignRepository, EmailCampaignRepository>();
         builder.Services.AddTransient<IEmailCampaignRecipientLogRepository, EmailCampaignRecipientLogRepository>();
         builder.Services.AddTransient<IEmailCampaignExecutionRepository, EmailCampaignExecutionRepository>();
