@@ -9,5 +9,6 @@ public interface IContentService
     Task<ContentItem> Create(PortalUser user, ContentCreation creation);
     Task<ContentItem> Update(PortalUser user, ContentItemId id, ContentUpdate update, ContentType? expectedType = null);
     Task Delete(PortalUser user, ContentItemId id, ContentType? expectedType = null);
+    Task<ContentItem> ToggleHighlight(PortalUser user, ContentItemId id, ContentType expectedType);
     Task<ContentItem> ToggleReleaseNoteStatus(PortalUser user, ContentItemId id);
 }
