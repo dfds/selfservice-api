@@ -150,8 +150,18 @@ public class MeController : ControllerBase
         return NoContent();
     }
 
+    [HttpGet("settings")]
+    [ProducesResponseType(typeof(UserSettings), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetUserSettings()
+    {
+        if (!User.TryGetUserId(out var userId))
+            return Unauthorized();
+        var member = await _memberRepository.FindBy(userId);
+        return Ok(member?.UserSettings ?? UserSettings.Default);
+    }
+
     [HttpPost("settings")]
-    public async Task<IActionResult> UpdateUserSettings([FromBody] UserSettings request)
+    public async Task<IActionResult> UpdateUserSettings([FromBody] UserSettingsUpdateRequest? request)
     {
         if (!User.TryGetUserId(out var userId))
         {
@@ -164,18 +174,9 @@ public class MeController : ControllerBase
             );
         }
 
-        var member = await _memberRepository.FindBy(userId);
-        if (member == null)
-        {
-            var newMember = Member.Register(userId, "unknown", "unknown", request);
-            await _memberRepository.Add(newMember);
-        }
-        else
-        {
-            member.UpdateUserSettings(request);
-            await _memberRepository.Update(member);
-        }
-
+        if (!ModelState.IsValid || request == null)
+            return ValidationProblem(ModelState);
+        await _memberApplicationService.SetUserSettings(userId, request.ToDomain());
         return NoContent();
     }
 
@@ -271,7 +272,7 @@ public class PersonalInformationApiResource
 
 public class MyUserSettingsApiResource
 {
-    public bool SignedUpForDemos { get; set; }
+    public bool SignedUpForEvents { get; set; }
     public bool ShowOnlyMyCapabilities { get; set; }
     public bool ShowDeletedCapabilities { get; set; }
     public List<string> SeenWhatsNewIds { get; set; }
@@ -281,7 +282,7 @@ public class MyUserSettingsApiResource
 
     public MyUserSettingsApiResource(UserSettings userSettings)
     {
-        SignedUpForDemos = userSettings.SignedUpForDemos;
+        SignedUpForEvents = userSettings.SignedUpForEvents;
         ShowOnlyMyCapabilities = userSettings.ShowOnlyMyCapabilities;
         ShowDeletedCapabilities = userSettings.ShowDeletedCapabilities;
         SeenWhatsNewIds = userSettings.SeenWhatsNewIds;

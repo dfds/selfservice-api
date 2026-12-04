@@ -209,21 +209,6 @@ public class StubAuthorizationService : IAuthorizationService
         return Task.FromResult(_authorized);
     }
 
-    public Task<bool> CanCreateDemoRecording(PortalUser portalUser)
-    {
-        return Task.FromResult(_authorized);
-    }
-
-    public Task<bool> CanUpdateDemoRecording(PortalUser portalUser)
-    {
-        return Task.FromResult(_authorized);
-    }
-
-    public Task<bool> CanDeleteDemoRecording(PortalUser portalUser)
-    {
-        return Task.FromResult(_authorized);
-    }
-
     public Task<bool> CanReadAllCopilotUsage(PortalUser portalUser)
     {
         return Task.FromResult(_authorized);

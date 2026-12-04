@@ -10,11 +10,9 @@ public class UserSettingsConverter : ValueConverter<UserSettings, string>
     public UserSettingsConverter()
         : base(ToDatabaseType, FromDatabaseType) { }
 
-    private static readonly JsonSerializerOptions _jsonOptions = new();
-
+    private static readonly JsonSerializerOptions JsonOptions = new();
     private static readonly Expression<Func<UserSettings, string>> ToDatabaseType = value =>
-        JsonSerializer.Serialize(value, _jsonOptions);
-
+        JsonSerializer.Serialize(value, JsonOptions);
     private static readonly Expression<Func<string, UserSettings>> FromDatabaseType = value =>
-        JsonSerializer.Deserialize<UserSettings>(value, _jsonOptions) ?? new UserSettings();
+        JsonSerializer.Deserialize<UserSettings>(value, JsonOptions) ?? new UserSettings();
 }
