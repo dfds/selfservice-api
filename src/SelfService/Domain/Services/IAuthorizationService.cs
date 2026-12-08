@@ -48,10 +48,6 @@ public interface IAuthorizationService
     Task<bool> CanSelfAssess(UserId userId, CapabilityId capabilityId);
     Task<bool> CanManageSelfAssessmentOptions(PortalUser portalUser);
 
-    Task<bool> CanCreateDemoRecording(PortalUser portalUser);
-    Task<bool> CanUpdateDemoRecording(PortalUser portalUser);
-    Task<bool> CanDeleteDemoRecording(PortalUser portalUser);
-
     Task<bool> CanReadAllCopilotUsage(PortalUser portalUser);
 
     Task<bool> CanCreateEvent(PortalUser portalUser);

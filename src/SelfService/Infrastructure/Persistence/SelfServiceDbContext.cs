@@ -80,10 +80,11 @@ public class SelfServiceDbContext : DbContext
     public DbSet<RbacGroupMember> RbacGroupMembers => Set<RbacGroupMember>();
     public DbSet<RbacRole> RbacRoles => Set<RbacRole>();
     public DbSet<RbacGrantableRole> RbacGrantableRoles => Set<RbacGrantableRole>();
-    public DbSet<DemoRecording> DemoRecording => Set<DemoRecording>();
     public DbSet<Event> Events => Set<Event>();
     public DbSet<EventAttachment> EventAttachments => Set<EventAttachment>();
     public DbSet<NewsItem> NewsItems => Set<NewsItem>();
+    public DbSet<ContentItem> ContentItems => Set<ContentItem>();
+    public DbSet<ContentAttachment> ContentAttachments => Set<ContentAttachment>();
     public DbSet<PrivateAsset> PrivateAssets => Set<PrivateAsset>();
     public DbSet<ComplianceSnapshot> ComplianceSnapshots => Set<ComplianceSnapshot>();
     public DbSet<ComplianceDailySummary> ComplianceDailySummaries => Set<ComplianceDailySummary>();
@@ -161,13 +162,12 @@ public class SelfServiceDbContext : DbContext
 
         configurationBuilder.Properties<ReleaseNoteHistoryId>().HaveConversion<ReleaseNoteHistoryIdConverter>();
 
-        configurationBuilder.Properties<DemoRecordingId>().HaveConversion<DemoRecordingIdConverter>();
-
         configurationBuilder.Properties<Domain.Models.EventId>().HaveConversion<EventIdConverter>();
 
         configurationBuilder.Properties<EventAttachmentId>().HaveConversion<EventAttachmentIdConverter>();
 
         configurationBuilder.Properties<NewsItemId>().HaveConversion<NewsItemIdConverter>();
+        configurationBuilder.Properties<ContentItemId>().HaveConversion<ValueObjectGuidConverter<ContentItemId>>();
 
         configurationBuilder.Properties<PrivateAssetId>().HaveConversion<ValueObjectGuidConverter<PrivateAssetId>>();
 
@@ -659,6 +659,9 @@ public class SelfServiceDbContext : DbContext
             cfg.Property(x => x.Description);
             cfg.Property(x => x.CreatedAt);
         });
+
+        modelBuilder.ApplyConfiguration(new ContentItemConfiguration());
+        modelBuilder.ApplyConfiguration(new ContentAttachmentConfiguration());
 
         modelBuilder.Entity<NewsItem>(cfg =>
         {

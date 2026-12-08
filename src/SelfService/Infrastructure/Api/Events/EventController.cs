@@ -13,18 +13,21 @@ namespace SelfService.Infrastructure.Api.Events;
 public class EventController : ControllerBase
 {
     private readonly ApiResourceFactory _apiResourceFactory;
-    private readonly IEventService _eventService;
+    private readonly LegacyEventAdapter _eventService;
     private readonly IAuthorizationService _authorizationService;
+    private readonly IEventSignupService _eventSignups;
 
     public EventController(
         ApiResourceFactory apiResourceFactory,
-        IEventService eventService,
-        IAuthorizationService authorizationService
+        LegacyEventAdapter eventService,
+        IAuthorizationService authorizationService,
+        IEventSignupService eventSignups
     )
     {
         _apiResourceFactory = apiResourceFactory;
         _eventService = eventService;
         _authorizationService = authorizationService;
+        _eventSignups = eventSignups;
     }
 
     [HttpGet("")]
@@ -44,7 +47,7 @@ public class EventController : ControllerBase
             );
         }
 
-        var events = await _eventService.GetAllEvents();
+        var events = await _eventService.List(User.ToPortalUser());
 
         return Ok(await _apiResourceFactory.Convert(events));
     }
@@ -83,37 +86,15 @@ public class EventController : ControllerBase
             );
         }
 
-        var eventModel = new Event(
-            id: new EventId(),
-            eventDate: request.EventDate,
-            title: request.Title!,
-            description: request.Description!,
-            type: request.Type,
-            createdBy: userId,
-            createdAt: DateTime.UtcNow
-        );
-
-        var createdEvent = await _eventService.CreateEvent(eventModel);
-
-        // Add attachments if provided
-        if (request.Attachments != null && request.Attachments.Any())
+        try
         {
-            foreach (var attachmentDto in request.Attachments)
-            {
-                var attachment = new EventAttachment(
-                    id: new EventAttachmentId(),
-                    eventId: createdEvent.Id,
-                    url: attachmentDto.Url!,
-                    attachmentType: attachmentDto.Type,
-                    description: attachmentDto.Description,
-                    createdAt: DateTime.UtcNow
-                );
-                await _eventService.AddAttachmentToEvent(createdEvent.Id, attachment);
-                createdEvent.AddAttachment(attachment);
-            }
+            var createdEvent = await _eventService.Create(User.ToPortalUser(), request);
+            return Ok(await _apiResourceFactory.Convert(createdEvent));
         }
-
-        return Ok(await _apiResourceFactory.Convert(createdEvent));
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new ProblemDetails { Title = "Invalid Request", Detail = exception.Message });
+        }
     }
 
     [HttpGet("{id}")]
@@ -136,7 +117,7 @@ public class EventController : ControllerBase
 
         try
         {
-            var eventModel = await _eventService.GetEventById(id);
+            var eventModel = await _eventService.Find(User.ToPortalUser(), id);
             return Ok(await _apiResourceFactory.Convert(eventModel));
         }
         catch (KeyNotFoundException)
@@ -182,59 +163,21 @@ public class EventController : ControllerBase
             );
         }
 
-        await _eventService.UpdateEvent(id, request);
-
-        // Handle attachments if provided in the request
-        if (request.Attachments != null)
+        try
         {
-            // Get current attachments for this event
-            var currentEvent = await _eventService.GetEventById(id);
-            var currentAttachments = currentEvent.Attachments.ToList();
-
-            // Determine which attachment IDs are in the request (existing attachments to keep)
-            var requestedAttachmentIds = request
-                .Attachments.Where(a => a.Id is not null)
-                .Select(a => a.Id!)
-                .ToHashSet();
-
-            // Delete attachments that are not in the request
-            foreach (var currentAttachment in currentAttachments)
-            {
-                if (!requestedAttachmentIds.Contains(currentAttachment.Id))
-                {
-                    await _eventService.DeleteAttachment(currentAttachment.Id);
-                }
-            }
-
-            // Update existing attachments (those with an ID still present)
-            foreach (var attachmentDto in request.Attachments.Where(a => a.Id is not null && a.Url is not null))
-            {
-                await _eventService.UpdateAttachment(
-                    attachmentDto.Id!,
-                    attachmentDto.Url!,
-                    attachmentDto.Type,
-                    attachmentDto.Description
-                );
-            }
-
-            // Add new attachments (those without an ID)
-            foreach (var attachmentDto in request.Attachments.Where(a => a.Id is null))
-            {
-                var attachment = new EventAttachment(
-                    id: new EventAttachmentId(),
-                    eventId: id,
-                    url: attachmentDto.Url!,
-                    attachmentType: attachmentDto.Type,
-                    description: attachmentDto.Description,
-                    createdAt: DateTime.UtcNow
-                );
-                await _eventService.AddAttachmentToEvent(id, attachment);
-            }
+            var updatedEvent = await _eventService.Update(User.ToPortalUser(), id, request);
+            return Ok(await _apiResourceFactory.Convert(updatedEvent));
         }
-
-        var updatedEvent = await _eventService.GetEventById(id);
-
-        return Ok(await _apiResourceFactory.Convert(updatedEvent));
+        catch (KeyNotFoundException)
+        {
+            return NotFound(
+                new ProblemDetails { Title = "Not Found", Detail = $"Event with id '{id}' was not found." }
+            );
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new ProblemDetails { Title = "Invalid Request", Detail = exception.Message });
+        }
     }
 
     [HttpDelete("{id}")]
@@ -266,9 +209,38 @@ public class EventController : ControllerBase
             );
         }
 
-        await _eventService.DeleteEvent(id);
+        try
+        {
+            await _eventService.Delete(User.ToPortalUser(), id);
+            return NoContent();
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound(
+                new ProblemDetails { Title = "Not Found", Detail = $"Event with id '{id}' was not found." }
+            );
+        }
+    }
 
-        return NoContent();
+    [HttpGet("signups")]
+    [ProducesResponseType(typeof(EventSignupsApiResponse), StatusCodes.Status200OK)]
+    public Task<IActionResult> GetActiveSignups() => ReadSignups(nameof(GetActiveSignups));
+
+    // Only the frontend-used signup route survives; this does not restore demo-recording CRUD.
+    [HttpGet("/demos/signups")]
+    [ProducesResponseType(typeof(EventSignupsApiResponse), StatusCodes.Status200OK)]
+    public Task<IActionResult> GetLegacySignups() => ReadSignups(nameof(GetLegacySignups));
+
+    private async Task<IActionResult> ReadSignups(string action)
+    {
+        if (!User.TryGetUserId(out _))
+            return Unauthorized(
+                new ProblemDetails { Title = "Unauthorized", Detail = "You are not authorized to perform this action" }
+            );
+        // Preserve the existing signup-list authorization; this endpoint exposes member email addresses.
+        if (!await _authorizationService.CanSynchronizeAwsECRAndDatabaseECR(User.ToPortalUser()))
+            return Unauthorized();
+        return Ok(_apiResourceFactory.Convert(await _eventSignups.GetActiveSignups(), action));
     }
 
     [HttpGet("upcoming")]
@@ -276,8 +248,8 @@ public class EventController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<IActionResult> GetUpcomingEvents()
     {
-        var upcomingEvents = await _eventService.GetUpcomingEvents(limit: 5);
-        var latestHeldEvent = await _eventService.GetLatestHeldEvent();
+        var upcomingEvents = await _eventService.Upcoming(User.ToPortalUser());
+        var latestHeldEvent = await _eventService.LatestHeld(User.ToPortalUser());
 
         return Ok(await _apiResourceFactory.ConvertUpcomingEvents(upcomingEvents, latestHeldEvent));
     }

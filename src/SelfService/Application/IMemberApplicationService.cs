@@ -9,6 +9,7 @@ public interface IMemberApplicationService
     Task RegisterLastSeen(UserId userId, DateTime lastSeen);
     Task RegisterServicePrincipal(UserId userId, string syntheticEmail, string? displayName);
     Task SyncServicePrincipalDisplayName(UserId userId, string? displayName);
+    Task SetUserSettings(UserId userId, UserSettings settings);
 }
 
 public class MemberApplicationService : IMemberApplicationService
@@ -26,6 +27,16 @@ public class MemberApplicationService : IMemberApplicationService
         _logger = logger;
         _memberRepository = memberRepository;
         _systemTime = systemTime;
+    }
+
+    [TransactionalBoundary]
+    public async Task SetUserSettings(UserId userId, UserSettings settings)
+    {
+        var member = await _memberRepository.FindBy(userId);
+        if (member == null)
+            await _memberRepository.Add(Member.Register(userId, "unknown", "unknown", settings));
+        else
+            member.UpdateUserSettings(settings);
     }
 
     [TransactionalBoundary, Outboxed]

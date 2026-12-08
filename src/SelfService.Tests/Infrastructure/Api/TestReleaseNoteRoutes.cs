@@ -1,7 +1,6 @@
 using System.Text.Json;
 using SelfService.Domain.Models;
 using SelfService.Domain.Queries;
-using SelfService.Tests.TestDoubles;
 
 namespace SelfService.Tests.Infrastructure.Api;
 
@@ -10,11 +9,20 @@ public class TestReleaseNoteRoutes
     [Fact]
     public async Task get_release_note_by_id_returns_expected_permissions_on_toggle_active_link()
     {
-        var stubReleaseNote = A.ReleaseNote.Build();
-
-        await using var application = new ApiApplicationBuilder()
-            .WithReleaseNoteRepository(new StubReleaseNoteRepository(stubReleaseNote))
-            .Build();
+        await using var factory = new InMemoryDatabaseFactory();
+        var db = await factory.CreateSelfServiceDbContext();
+        var stubReleaseNote = ContentItem.Create(
+            ContentType.ReleaseNote,
+            "Release",
+            "Body",
+            DateTime.UtcNow,
+            "creator",
+            DateTime.UtcNow,
+            ContentStatus.Published
+        );
+        db.ContentItems.Add(stubReleaseNote);
+        await db.SaveChangesAsync();
+        await using var application = ContentCompatibilityApplication.Create(db, manage: false);
 
         using var client = application.CreateClient();
         var response = await client.GetAsync($"/release-notes/{stubReleaseNote.Id}");
@@ -34,7 +42,9 @@ public class TestReleaseNoteRoutes
     [Fact]
     public async Task get_release_note_list_returns_expected_permissions_on_create_link()
     {
-        await using var application = new ApiApplicationBuilder().Build();
+        await using var factory = new InMemoryDatabaseFactory();
+        var db = await factory.CreateSelfServiceDbContext();
+        await using var application = ContentCompatibilityApplication.Create(db, manage: false);
 
         using var client = application.CreateClient();
         var response = await client.GetAsync($"/release-notes");

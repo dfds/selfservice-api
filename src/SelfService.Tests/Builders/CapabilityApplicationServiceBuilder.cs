@@ -62,7 +62,6 @@ public class CapabilityApplicationServiceBuilder
             kafkaClusterAccessRepository: Mock.Of<IKafkaClusterAccessRepository>(),
             membershipRepository: Mock.Of<IMembershipRepository>(),
             favouriteRepository: _favouriteRepository,
-            ticketingSystem: Mock.Of<ITicketingSystem>(),
             systemTime: SystemTime.Default,
             selfServiceJsonSchemaService: _selfServiceJsonSchemaService,
             configurationLevelService: _configurationLevelService,

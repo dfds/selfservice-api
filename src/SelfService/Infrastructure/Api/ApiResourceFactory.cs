@@ -6,7 +6,7 @@ using SelfService.Domain.Models;
 using SelfService.Domain.Queries;
 using SelfService.Domain.Services;
 using SelfService.Infrastructure.Api.Capabilities;
-using SelfService.Infrastructure.Api.Demos;
+using SelfService.Infrastructure.Api.Content;
 using SelfService.Infrastructure.Api.Events;
 using SelfService.Infrastructure.Api.Kafka;
 using SelfService.Infrastructure.Api.Me;
@@ -72,6 +72,99 @@ public class ApiResourceFactory
     /// <returns>Name on controller that adheres to the default naming convention (e.g. "FooController" -> "Foo").</returns>
     private static string GetNameOf<TController>()
         where TController : ControllerBase => typeof(TController).Name.Replace("Controller", "");
+
+    public async Task<ContentItemApiResource> Convert(ContentItem item)
+    {
+        var authorization = new ContentAuthorization(_authorizationService);
+        return ConvertContentItem(
+            item,
+            await authorization.CanUpdate(PortalUser, item.Type),
+            await authorization.CanDelete(PortalUser, item.Type)
+        );
+    }
+
+    private ContentItemApiResource ConvertContentItem(ContentItem item, bool canUpdate, bool canDelete)
+    {
+        var allow = Allow.Get;
+        if (canUpdate)
+            allow += Patch;
+        if (canDelete)
+            allow += Delete;
+
+        return ContentItemApiResource.From(
+            item,
+            new ContentItemApiResource.ContentItemLinks(
+                new ResourceLink(
+                    _linkGenerator.GetUriByAction(
+                        HttpContext,
+                        nameof(ContentController.Get),
+                        GetNameOf<ContentController>(),
+                        new { id = (Guid)item.Id }
+                    ) ?? "",
+                    "self",
+                    allow
+                )
+            )
+        );
+    }
+
+    public async Task<ContentListApiResource> ConvertContent(
+        IEnumerable<ContentItem> items,
+        ContentType? type,
+        ContentStatus? status
+    )
+    {
+        var authorization = new ContentAuthorization(_authorizationService);
+        var allow = Allow.Get;
+        foreach (var contentType in type.HasValue ? new[] { type.Value } : Enum.GetValues<ContentType>())
+        {
+            if (await authorization.CanCreate(PortalUser, contentType))
+            {
+                allow += Post;
+                break;
+            }
+        }
+
+        var permissions = new Dictionary<ContentType, (bool CanUpdate, bool CanDelete)>();
+        var resources = new List<ContentItemApiResource>();
+        foreach (var item in items)
+        {
+            if (!permissions.TryGetValue(item.Type, out var permission))
+            {
+                permission = (
+                    await authorization.CanUpdate(PortalUser, item.Type),
+                    await authorization.CanDelete(PortalUser, item.Type)
+                );
+                permissions.Add(item.Type, permission);
+            }
+            resources.Add(ConvertContentItem(item, permission.CanUpdate, permission.CanDelete));
+        }
+
+        return new ContentListApiResource(
+            resources.ToArray(),
+            new ContentListApiResource.ContentListLinks(
+                new ResourceLink(
+                    _linkGenerator.GetUriByAction(
+                        HttpContext,
+                        nameof(ContentController.List),
+                        GetNameOf<ContentController>(),
+                        new { type, status }
+                    ) ?? "",
+                    "self",
+                    allow
+                ),
+                new ResourceLink(
+                    _linkGenerator.GetUriByAction(
+                        HttpContext,
+                        nameof(ContentController.Highlighted),
+                        GetNameOf<ContentController>()
+                    ) ?? "",
+                    "highlighted",
+                    Allow.Get
+                )
+            )
+        );
+    }
 
     public async Task<KafkaTopicApiResource> Convert(KafkaTopic topic)
     {
@@ -2070,91 +2163,26 @@ public class ApiResourceFactory
         return result;
     }
 
-    public async Task<DemoRecordingApiResource> Convert(DemoRecording demo)
-    {
-        var portalUser = HttpContext.User.ToPortalUser();
-        return ConvertDemoRecording(demo, await _authorizationService.CanDeleteDemoRecording(portalUser));
-    }
-
-    private DemoRecordingApiResource ConvertDemoRecording(DemoRecording demo, bool canDelete)
-    {
-        var allowOnSelf = Allow.Get;
-
-        if (canDelete)
+    public EventSignupsApiResponse Convert(
+        IEnumerable<EventSignup> signups,
+        string action = nameof(EventController.GetActiveSignups)
+    ) =>
+        new()
         {
-            allowOnSelf += Delete;
-        }
-
-        return new DemoRecordingApiResource(
-            id: demo.Id,
-            recordingDate: demo.RecordingDate,
-            title: demo.Title,
-            description: demo.Description,
-            recordingUrl: demo.RecordingUrl,
-            slidesUrl: demo.SlidesUrl,
-            createdBy: demo.CreatedBy,
-            createdAt: demo.CreatedAt,
-            links: new DemoRecordingApiResource.DemoRecordingLinks(
-                self: new ResourceLink(
-                    href: _linkGenerator.GetUriByAction(
-                        httpContext: HttpContext,
-                        action: nameof(DemoRecordingController.GetDemo),
-                        controller: GetNameOf<DemoRecordingController>(),
-                        values: new { id = demo.Id }
-                    ) ?? "",
-                    rel: "self",
-                    allow: allowOnSelf
-                )
-            )
-        );
-    }
-
-    public async Task<DemoRecordingsApiResource> Convert(IEnumerable<DemoRecording> demos)
-    {
-        var portalUser = HttpContext.User.ToPortalUser();
-        var allowOnSelf = Allow.Get;
-
-        if (await _authorizationService.CanCreateDemoRecording(portalUser))
-        {
-            allowOnSelf += Post;
-        }
-
-        var canDelete = await _authorizationService.CanDeleteDemoRecording(portalUser);
-        return new DemoRecordingsApiResource(
-            demos: demos.Select(d => ConvertDemoRecording(d, canDelete)).ToArray(),
-            links: new DemoRecordingsApiResource.DemoRecordingsLinks(
-                self: new ResourceLink(
-                    href: _linkGenerator.GetUriByAction(
-                        httpContext: HttpContext,
-                        action: nameof(DemoRecordingController.GetDemos),
-                        controller: GetNameOf<DemoRecordingController>()
-                    ) ?? "",
-                    rel: "self",
-                    allow: allowOnSelf
-                )
-            )
-        );
-    }
-
-    public DemoSignupsApiResponse Convert(IEnumerable<DemoSignup> signups)
-    {
-        return new DemoSignupsApiResponse
-        {
-            Items = signups.Select(s => new DemoSignupApiResource { Email = s.Email, Name = s.Name }).ToList(),
-            Links = new DemoSignupsApiResponse.DemoSignupsApiResponseLinks
+            Items = signups.Select(s => new EventSignupApiResource(s.Email, s.Name)).ToArray(),
+            Links = new EventSignupsApiResponse.EventSignupsLinks
             {
                 Self = new ResourceLink(
                     href: _linkGenerator.GetUriByAction(
                         httpContext: HttpContext,
-                        action: nameof(DemoRecordingController.GetActiveSignups),
-                        controller: GetNameOf<DemoRecordingController>()
+                        action: action,
+                        controller: GetNameOf<EventController>()
                     ) ?? "",
                     rel: "self",
                     allow: Allow.Get
                 ),
             },
         };
-    }
 
     public async Task<NewsItemApiResource> Convert(NewsItem newsItem)
     {
