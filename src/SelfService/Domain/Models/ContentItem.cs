@@ -33,14 +33,13 @@ public class ContentItem : Entity<ContentItemId>
         ContentStatus status = ContentStatus.Draft,
         bool isHighlighted = false,
         string? frontpageSummary = null,
-        IReadOnlyList<ContentAttachmentInput>? attachments = null,
-        ContentItemId? id = null
+        IReadOnlyList<ContentAttachmentInput>? attachments = null
     )
     {
         if (!Enum.IsDefined(type))
             throw new ArgumentException("Unknown content type.");
         Validate(title, content, date, status, isHighlighted, actor);
-        var item = new ContentItem(id ?? ContentItemId.New())
+        var item = new ContentItem(ContentItemId.New())
         {
             Type = type,
             Title = title,
