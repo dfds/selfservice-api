@@ -1,8 +1,8 @@
 Email;DisplayName;Id;UserSettings;Type
-andfris@dfds.com;Andreas Frisch;andfris@dfds.com;"{""signedUpForDemos"":true}";User
-pausegh@dfds.com;Paul Seghers;pausegh@dfds.com;"{""signedUpForDemos"":true}";User
-hritote@dfds.com;Hristiyana Toteva;hritote@dfds.com;"{""signedUpForDemos"":true}";User
-wicar@dfds.com;Willi hehe;wicar@dfds.com;"{""signedUpForDemos"":true}";User
-emwee@dfds.com;Emil Weee;emwee@dfds.com;"{""signedUpForDemos"":false}";User
-ewica@dfds.com;Emil Carlsen;ewica@dfds.com;"{""signedUpForDemos"":true}";User
-emcla@dfds.com;Emil Clausen;emcla@dfds.com;"{""signedUpForDemos"":true}";User
+andfris@dfds.com;Andreas Frisch;andfris@dfds.com;"{""signedUpForEvents"":true}";User
+pausegh@dfds.com;Paul Seghers;pausegh@dfds.com;"{""signedUpForEvents"":true}";User
+hritote@dfds.com;Hristiyana Toteva;hritote@dfds.com;"{""signedUpForEvents"":true}";User
+wicar@dfds.com;Willi hehe;wicar@dfds.com;"{""signedUpForEvents"":true}";User
+emwee@dfds.com;Emil Weee;emwee@dfds.com;"{""signedUpForEvents"":false}";User
+ewica@dfds.com;Emil Carlsen;ewica@dfds.com;"{""signedUpForEvents"":true}";User
+emcla@dfds.com;Emil Clausen;emcla@dfds.com;"{""signedUpForEvents"":true}";User
