@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using SelfService.Domain.Models;
+using SelfService.Infrastructure.Api.Capabilities;
 
 namespace SelfService.Infrastructure.Api.Content;
 
@@ -15,10 +17,13 @@ public record ContentItemApiResource(
     string CreatedBy,
     DateTime ModifiedAt,
     string ModifiedBy,
-    ContentAttachmentApiResource[] Attachments
+    ContentAttachmentApiResource[] Attachments,
+    [property: JsonPropertyName("_links")] ContentItemApiResource.ContentItemLinks Links
 )
 {
-    public static ContentItemApiResource From(ContentItem item) =>
+    public record ContentItemLinks(ResourceLink Self);
+
+    public static ContentItemApiResource From(ContentItem item, ContentItemLinks links) =>
         new(
             (Guid)item.Id,
             item.Type,
@@ -41,6 +46,7 @@ public record ContentItemApiResource(
                     x.Description,
                     x.CreatedAt
                 ))
-                .ToArray()
+                .ToArray(),
+            links
         );
 }

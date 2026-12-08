@@ -67,6 +67,136 @@ public class TestContentRoutes
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(response.Headers.Location)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("News", true)]
+    [InlineData("Event", false)]
+    [InlineData("ReleaseNote", false)]
+    [InlineData(null, true)]
+    public async Task collection_links_reflect_create_permissions_and_preserve_filters(string? type, bool canCreate)
+    {
+        await using var factory = new InMemoryDatabaseFactory();
+        var db = await factory.CreateSelfServiceDbContext();
+        await using var app = BuildApi(db, news: true, events: false, releases: false);
+        using var client = app.CreateClient();
+        var path = type == null ? "/content" : $"/content?type={type}&status=Published";
+        var list = await client.GetFromJsonAsync<JsonElement>(path);
+        var self = list.GetProperty("_links").GetProperty("self");
+        Assert.Equal(path, new Uri(self.GetProperty("href").GetString()!).PathAndQuery);
+        Assert.Equal("self", self.GetProperty("rel").GetString());
+        Assert.Equal(
+            canCreate ? new[] { "GET", "POST" } : new[] { "GET" },
+            self.GetProperty("allow").EnumerateArray().Select(x => x.GetString())
+        );
+        ContentCompatibilityApplication.Link(list, "highlighted", "/content/highlighted", "GET");
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (
+                await client.GetAsync(
+                    list.GetProperty("_links").GetProperty("highlighted").GetProperty("href").GetString()
+                )
+            ).StatusCode
+        );
+    }
+
+    [Theory]
+    [InlineData("News")]
+    [InlineData("Event")]
+    [InlineData("ReleaseNote")]
+    public async Task item_links_are_available_on_all_responses_and_restrict_readers(string type)
+    {
+        await using var factory = new InMemoryDatabaseFactory();
+        var db = await factory.CreateSelfServiceDbContext();
+        await using var app = BuildApi(db);
+        using var client = app.CreateClient();
+        var created = await client.PostAsJsonAsync(
+            "/content",
+            new
+            {
+                type,
+                title = "Title",
+                content = "Body",
+                date = Now,
+                status = "Published",
+                isHighlighted = true,
+            }
+        );
+        var path = created.Headers.Location!.AbsolutePath;
+        var item = await ContentCompatibilityApplication.ReadResponse(created);
+        ContentCompatibilityApplication.Link(item, "self", path, "GET", "PATCH", "DELETE");
+        item = await client.GetFromJsonAsync<JsonElement>(
+            item.GetProperty("_links").GetProperty("self").GetProperty("href").GetString()
+        );
+        ContentCompatibilityApplication.Link(item, "self", path, "GET", "PATCH", "DELETE");
+        var updated = await client.PatchAsJsonAsync(path, new { title = "Updated" });
+        ContentCompatibilityApplication.Link(
+            await ContentCompatibilityApplication.ReadResponse(updated),
+            "self",
+            path,
+            "GET",
+            "PATCH",
+            "DELETE"
+        );
+        var highlighted = await client.GetFromJsonAsync<JsonElement>("/content/highlighted");
+        ContentCompatibilityApplication.Link(highlighted, "self", path, "GET", "PATCH", "DELETE");
+        var list = await client.GetFromJsonAsync<JsonElement>("/content");
+        ContentCompatibilityApplication.Link(list.GetProperty("items")[0], "self", path, "GET", "PATCH", "DELETE");
+
+        await using var readerApp = BuildApi(db, news: false, events: false, releases: false);
+        using var reader = readerApp.CreateClient();
+        ContentCompatibilityApplication.Link(await reader.GetFromJsonAsync<JsonElement>(path), "self", path, "GET");
+        var readerList = await reader.GetFromJsonAsync<JsonElement>("/content");
+        ContentCompatibilityApplication.Link(readerList, "self", "/content", "GET");
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await reader.PatchAsJsonAsync(path, new { title = "Denied" })).StatusCode
+        );
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.DeleteAsync(path)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task item_links_use_independent_permissions_for_each_stored_type(bool canUpdate, bool canDelete)
+    {
+        await using var factory = new InMemoryDatabaseFactory();
+        var db = await factory.CreateSelfServiceDbContext();
+        db.ContentItems.AddRange(
+            Enum.GetValues<ContentType>()
+                .Select(type => ContentItem.Create(type, "Title", "Body", Now, "creator", Now, ContentStatus.Published))
+        );
+        await db.SaveChangesAsync();
+        await using var app = ContentCompatibilityApplication.Create(
+            db,
+            manage: false,
+            configure: auth =>
+            {
+                auth.Setup(x => x.CanUpdateNewsItem(It.IsAny<PortalUser>())).ReturnsAsync(canUpdate);
+                auth.Setup(x => x.CanDeleteNewsItem(It.IsAny<PortalUser>())).ReturnsAsync(canDelete);
+                // Event permissions intentionally reverse News permissions.
+                auth.Setup(x => x.CanUpdateEvent(It.IsAny<PortalUser>())).ReturnsAsync(canDelete);
+                auth.Setup(x => x.CanDeleteEvent(It.IsAny<PortalUser>())).ReturnsAsync(canUpdate);
+            }
+        );
+        using var client = app.CreateClient();
+        var list = await client.GetFromJsonAsync<JsonElement>("/content");
+        foreach (var item in list.GetProperty("items").EnumerateArray())
+        {
+            var type = item.GetProperty("type").GetString();
+            var expected =
+                type == "ReleaseNote"
+                    ? new[] { "GET" }
+                    : new[] { "GET", (type == "News" ? canUpdate : canDelete) ? "PATCH" : "DELETE" };
+            var path = $"/content/{item.GetProperty("id").GetString()}";
+            ContentCompatibilityApplication.Link(item, "self", path, expected);
+            ContentCompatibilityApplication.Link(
+                await client.GetFromJsonAsync<JsonElement>(path),
+                "self",
+                path,
+                expected
+            );
+        }
+    }
+
     private static async Task<string> CreateItem(HttpClient client, string type = "News", string status = "Published")
     {
         var response = await client.PostAsJsonAsync(
