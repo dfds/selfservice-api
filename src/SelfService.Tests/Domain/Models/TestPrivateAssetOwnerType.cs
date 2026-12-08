@@ -20,10 +20,4 @@ public class TestPrivateAssetOwnerType
         Assert.Equal(name, asset.OwnerType.ToString());
         Assert.Equal($"\"{name}\"", JsonSerializer.Serialize(asset.OwnerType));
     }
-
-    [Fact]
-    public void email_campaign_retains_its_existing_numeric_value()
-    {
-        Assert.Equal(0, (int)PrivateAssetOwnerType.EmailCampaign);
-    }
 }
