@@ -34,10 +34,7 @@ public class OnePasswordController : ControllerBase
 
     [HttpGet("")]
     [RequiresPermission("onepassword", "recover-own")]
-    [SwaggerOperation(
-        Summary = "Get 1Password account and recovery status",
-        OperationId = "OnePasswordGetMe"
-    )]
+    [SwaggerOperation(Summary = "Get 1Password account and recovery status", OperationId = "OnePasswordGetMe")]
     [SwaggerResponse(StatusCodes.Status200OK, "The caller's account.", typeof(OnePasswordApiResource))]
     [SwaggerResponse(StatusCodes.Status403Forbidden, "Plain text: Missing permission recover-own.")]
     [SwaggerResponse(StatusCodes.Status404NotFound, "SS_OPMGMT_ENDPOINT is unset. Empty body.")]
@@ -54,10 +51,7 @@ public class OnePasswordController : ControllerBase
 
     [HttpPost("recovery")]
     [RequiresPermission("onepassword", "recover-own")]
-    [SwaggerOperation(
-        Summary = "Begin recovery of 1Password account",
-        OperationId = "OnePasswordBeginRecovery"
-    )]
+    [SwaggerOperation(Summary = "Begin recovery of 1Password account", OperationId = "OnePasswordBeginRecovery")]
     [SwaggerResponse(
         StatusCodes.Status202Accepted,
         "Recovery begun or requested. If lastRequest.confirmed is false, the portal cannot finish it automatically.",
