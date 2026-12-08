@@ -11,12 +11,12 @@ namespace SelfService.Infrastructure.Api.News;
 public class NewsController : ControllerBase
 {
     private readonly ApiResourceFactory _apiResourceFactory;
-    private readonly INewsItemService _newsItemService;
+    private readonly LegacyNewsAdapter _newsItemService;
     private readonly IAuthorizationService _authorizationService;
 
     public NewsController(
         ApiResourceFactory apiResourceFactory,
-        INewsItemService newsItemService,
+        LegacyNewsAdapter newsItemService,
         IAuthorizationService authorizationService
     )
     {
@@ -42,7 +42,7 @@ public class NewsController : ControllerBase
             );
         }
 
-        var newsItems = await _newsItemService.GetAllNewsItems();
+        var newsItems = await _newsItemService.List(User.ToPortalUser());
 
         return Ok(await _apiResourceFactory.Convert(newsItems));
     }
@@ -52,7 +52,7 @@ public class NewsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<IActionResult> GetRelevantNews()
     {
-        var newsItems = await _newsItemService.GetRelevantNewsItems();
+        var newsItems = await _newsItemService.Relevant(User.ToPortalUser());
 
         return Ok(await _apiResourceFactory.ConvertRelevantNewsItems(newsItems));
     }
@@ -77,7 +77,7 @@ public class NewsController : ControllerBase
 
         try
         {
-            var newsItem = await _newsItemService.GetNewsItemById(id);
+            var newsItem = await _newsItemService.Find(User.ToPortalUser(), id);
             return Ok(await _apiResourceFactory.Convert(newsItem));
         }
         catch (KeyNotFoundException)
@@ -123,18 +123,7 @@ public class NewsController : ControllerBase
             );
         }
 
-        var newsItem = new NewsItem(
-            id: new NewsItemId(),
-            title: request.Title!,
-            body: request.Body!,
-            dueDate: request.DueDate,
-            isHighlighted: false,
-            createdBy: userId,
-            createdAt: DateTime.UtcNow,
-            frontpageSummary: request.FrontpageSummary
-        );
-
-        var created = await _newsItemService.CreateNewsItem(newsItem);
+        var created = await _newsItemService.Create(User.ToPortalUser(), request);
 
         return Ok(await _apiResourceFactory.Convert(created));
     }
@@ -177,8 +166,7 @@ public class NewsController : ControllerBase
 
         try
         {
-            await _newsItemService.UpdateNewsItem(id, request);
-            var updated = await _newsItemService.GetNewsItemById(id);
+            var updated = await _newsItemService.Update(User.ToPortalUser(), id, request);
             return Ok(await _apiResourceFactory.Convert(updated));
         }
         catch (KeyNotFoundException)
@@ -221,7 +209,7 @@ public class NewsController : ControllerBase
 
         try
         {
-            await _newsItemService.DeleteNewsItem(id);
+            await _newsItemService.Delete(User.ToPortalUser(), id);
             return NoContent();
         }
         catch (KeyNotFoundException)
@@ -264,9 +252,12 @@ public class NewsController : ControllerBase
 
         try
         {
-            await _newsItemService.HighlightNewsItem(id);
-            var updated = await _newsItemService.GetNewsItemById(id);
+            var updated = await _newsItemService.ToggleHighlight(User.ToPortalUser(), id);
             return Ok(await _apiResourceFactory.Convert(updated));
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new ProblemDetails { Title = "Invalid Request", Detail = exception.Message });
         }
         catch (KeyNotFoundException)
         {
