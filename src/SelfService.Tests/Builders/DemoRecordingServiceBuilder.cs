@@ -8,46 +8,16 @@ namespace SelfService.Tests.Builders;
 
 public class DemoRecordingServiceBuilder
 {
-    private IDemoRecordingRepository _demoRecordingsRepository;
-    private IEventRepository _eventRepository;
-    private IEventAttachmentRepository _eventAttachmentRepository;
+    private IDemoRecordingRepository _demoRecordingsRepository = Dummy.Of<IDemoRecordingRepository>();
 
-    public DemoRecordingServiceBuilder()
+    public DemoRecordingServiceBuilder WithDemoRecordingRepository(IDemoRecordingRepository repository)
     {
-        _demoRecordingsRepository = Dummy.Of<IDemoRecordingRepository>();
-        _eventRepository = Dummy.Of<IEventRepository>();
-        _eventAttachmentRepository = Dummy.Of<IEventAttachmentRepository>();
-    }
-
-    public DemoRecordingServiceBuilder WithDemoRecordingRepository(IDemoRecordingRepository demoRecordingRepository)
-    {
-        _demoRecordingsRepository = demoRecordingRepository;
+        _demoRecordingsRepository = repository;
         return this;
     }
 
-    public DemoRecordingServiceBuilder WithEventRepository(IEventRepository eventRepository)
-    {
-        _eventRepository = eventRepository;
-        return this;
-    }
-
-    public DemoRecordingServiceBuilder WithEventAttachmentRepository(
-        IEventAttachmentRepository eventAttachmentRepository
-    )
-    {
-        _eventAttachmentRepository = eventAttachmentRepository;
-        return this;
-    }
-
-    public DemoRecordingService Build()
-    {
-        return new DemoRecordingService(
-            Mock.Of<ILogger<DemoRecordingService>>(),
-            _demoRecordingsRepository,
-            _eventRepository,
-            _eventAttachmentRepository
-        );
-    }
+    public DemoRecordingService Build() =>
+        new(Mock.Of<ILogger<DemoRecordingService>>(), _demoRecordingsRepository, Dummy.Of<IContentRepository>());
 
     public static implicit operator DemoRecordingService(DemoRecordingServiceBuilder builder) => builder.Build();
 }
