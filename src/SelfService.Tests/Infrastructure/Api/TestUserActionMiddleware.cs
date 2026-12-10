@@ -34,6 +34,42 @@ public class TestUserActionMiddleware
         Assert.Equal("{\"name\":\"value\"}", evt.RequestData);
     }
 
+    [Fact]
+    public async Task truncated_request_body_ends_the_request_with_its_status_code()
+    {
+        var messaging = new CapturingMessagingService();
+        var context = CreateContext("", withSkipRequestData: false);
+        context.Request.Body = new TruncatedStream();
+        var nextCalled = false;
+
+        await new UserActionMiddleware(messaging).InvokeAsync(
+            context,
+            _ =>
+            {
+                nextCalled = true;
+                return Task.CompletedTask;
+            }
+        );
+
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        Assert.Empty(messaging.Events);
+    }
+
+    // Kestrel's request body when the client disconnects before sending Content-Length bytes.
+    private sealed class TruncatedStream : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            throw new BadHttpRequestException("Unexpected end of request content.", StatusCodes.Status400BadRequest);
+
+        public override Task<int> ReadAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken
+        ) => throw new BadHttpRequestException("Unexpected end of request content.", StatusCodes.Status400BadRequest);
+    }
+
     private static HttpContext CreateContext(string body, bool withSkipRequestData)
     {
         var context = new DefaultHttpContext
