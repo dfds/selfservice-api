@@ -296,6 +296,11 @@ public class SelfServiceDbContext : DbContext
             cfg.Ignore(x => x.LastSeen);
         });
 
+        modelBuilder.Entity<MissingMemberRecord>(cfg =>
+        {
+            cfg.Property(x => x.Status).HasConversion<string>().HasMaxLength(50);
+        });
+
         modelBuilder.Entity<Membership>(cfg =>
         {
             cfg.ToTable("Membership");
