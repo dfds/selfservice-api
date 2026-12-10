@@ -14,6 +14,7 @@ using SelfService.Infrastructure.BackgroundJobs;
 using SelfService.Infrastructure.Catalog;
 using SelfService.Infrastructure.CopilotInsights;
 using SelfService.Infrastructure.Kafka;
+using SelfService.Infrastructure.OnePassword;
 using SelfService.Infrastructure.Persistence;
 using SelfService.Infrastructure.Persistence.Queries;
 using SelfService.Infrastructure.Storage;
@@ -291,5 +292,22 @@ public static class Domain
         builder.Services.AddHttpClient<ICopilotInsightsClient, CopilotInsightsClient>();
         builder.Services.AddSingleton<CopilotInsightsCache>();
         builder.Services.AddTransient<ICopilotInsightsApplicationService, CopilotInsightsApplicationService>();
+
+        // 1Password account recovery is off, with no /me link, 404 routes and no job, while
+        // SS_OPMGMT_ENDPOINT is unset.
+        var opMgmtConfig = new OpMgmtConfig(
+            builder.Configuration["SS_OPMGMT_ENDPOINT"],
+            builder.Configuration["SS_OPMGMT_SCOPE"]
+        );
+        builder.Services.AddSingleton(opMgmtConfig);
+        builder.Services.AddScoped<IOpMgmtTokenProvider, OpMgmtTokenProvider>();
+        builder.Services.AddHttpClient<IOpMgmtClient, OpMgmtClient>();
+        builder.Services.AddSingleton<OpMgmtStatusCache>();
+        builder.Services.AddTransient<IOnePasswordRecoveryRequestRepository, OnePasswordRecoveryRequestRepository>();
+        builder.Services.AddTransient<IOnePasswordRecoveryApplicationService, OnePasswordRecoveryApplicationService>();
+        if (opMgmtConfig.Enabled)
+        {
+            builder.Services.AddHostedService<ActOnPendingOnePasswordRecoveries>();
+        }
     }
 }

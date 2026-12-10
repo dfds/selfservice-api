@@ -49,6 +49,7 @@ public interface IAuthorizationService
     Task<bool> CanManageSelfAssessmentOptions(PortalUser portalUser);
 
     Task<bool> CanReadAllCopilotUsage(PortalUser portalUser);
+    Task<bool> CanRecoverOwnOnePasswordAccount(PortalUser portalUser);
 
     Task<bool> CanCreateEvent(PortalUser portalUser);
     Task<bool> CanUpdateEvent(PortalUser portalUser);

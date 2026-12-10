@@ -87,6 +87,7 @@ public class SelfServiceDbContext : DbContext
     public DbSet<ContentAttachment> ContentAttachments => Set<ContentAttachment>();
     public DbSet<PrivateAsset> PrivateAssets => Set<PrivateAsset>();
     public DbSet<ComplianceSnapshot> ComplianceSnapshots => Set<ComplianceSnapshot>();
+    public DbSet<OnePasswordRecoveryRequest> OnePasswordRecoveryRequests => Set<OnePasswordRecoveryRequest>();
     public DbSet<ComplianceDailySummary> ComplianceDailySummaries => Set<ComplianceDailySummary>();
     public DbSet<EmailCampaign> EmailCampaigns => Set<EmailCampaign>();
     public DbSet<EmailCampaignRecipientLog> EmailCampaignRecipientLogs => Set<EmailCampaignRecipientLog>();
@@ -699,6 +700,40 @@ public class SelfServiceDbContext : DbContext
                     x.CreatedAt,
                 })
                 .HasDatabaseName("IX_PrivateAsset_OwnerType_OwnerId_CreatedAt");
+        });
+
+        modelBuilder.Entity<OnePasswordRecoveryRequest>(cfg =>
+        {
+            cfg.ToTable("OnePasswordRecoveryRequest");
+            cfg.HasKey(x => x.Id);
+            cfg.Property(x => x.Id).ValueGeneratedNever();
+            cfg.Property(x => x.UserId).HasMaxLength(255).IsRequired();
+            cfg.Property(x => x.OnePasswordUserId).HasMaxLength(64).IsRequired();
+            cfg.Property(x => x.OnePasswordEmail).HasMaxLength(255).IsRequired();
+            cfg.Property(x => x.RequestedAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+            cfg.Property(x => x.CompletedBy).HasMaxLength(16);
+            cfg.Property(x => x.Error);
+            cfg.Property(x => x.CompletedAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.ConfirmedAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.LastAuthAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.BeginUpdatedAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.AcceptedUpdatedAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.NextCheckAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.CompletionLeaseUntil).HasConversion<ForceUtcKind>();
+            cfg.Ignore(x => x.Confirmed);
+            cfg.HasIndex(x => new { x.UserId, x.RequestedAt })
+                .IsDescending(false, true)
+                .HasDatabaseName("IX_OnePasswordRecoveryRequest_UserId_RequestedAt");
+            cfg.HasIndex(x => x.Status)
+                .HasFilter("\"Status\" = 'Started'")
+                .HasDatabaseName("IX_OnePasswordRecoveryRequest_Started");
+            cfg.HasIndex(x => x.OnePasswordUserId)
+                .HasFilter("\"Status\" = 'Started'")
+                .HasDatabaseName("IX_OnePasswordRecoveryRequest_StartedAccount");
+            cfg.HasIndex(x => new { x.NextCheckAt, x.Id })
+                .HasFilter("\"Status\" = 'Started'")
+                .HasDatabaseName("IX_OnePasswordRecoveryRequest_Due");
         });
 
         modelBuilder.Entity<ComplianceSnapshot>(cfg =>
