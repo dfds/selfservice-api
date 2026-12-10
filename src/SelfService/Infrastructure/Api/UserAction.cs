@@ -48,7 +48,17 @@ public class UserActionMiddleware : IMiddleware
                 )
             )
             {
-                rawRequestContent = await reader.ReadToEndAsync();
+                try
+                {
+                    rawRequestContent = await reader.ReadToEndAsync();
+                }
+                catch (BadHttpRequestException ex)
+                {
+                    // Usually a client that disconnected mid-body. Kestrel logs this exception as an unhandled
+                    // application error if it leaves the app; the status code is what Kestrel would send.
+                    context.Response.StatusCode = ex.StatusCode;
+                    return;
+                }
                 body.Seek(0, SeekOrigin.Begin);
             }
         }
