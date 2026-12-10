@@ -214,6 +214,11 @@ public class StubAuthorizationService : IAuthorizationService
         return Task.FromResult(_authorized);
     }
 
+    public Task<bool> CanRecoverOwnOnePasswordAccount(PortalUser portalUser)
+    {
+        return Task.FromResult(_authorized);
+    }
+
     public Task<bool> IsAuthorizedToCreateReleaseNotes(PortalUser portalUser)
     {
         return Task.FromResult(_authorized);

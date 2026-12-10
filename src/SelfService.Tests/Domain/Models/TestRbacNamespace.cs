@@ -27,4 +27,25 @@ public class TestRbacNamespace
         Assert.Equal(RbacAccessType.Global, copilot["read-own"]);
         Assert.Equal(RbacAccessType.Global, copilot["read-all"]);
     }
+
+    [Theory]
+    [InlineData("onepassword")]
+    [InlineData("OnePassword")]
+    public void parses_onepassword(string input)
+    {
+        Assert.True(RbacNamespace.TryParse(input, out var parsed));
+        Assert.Equal(RbacNamespace.OnePassword, parsed);
+        Assert.Equal("onepassword", parsed.ToString());
+    }
+
+    [Fact]
+    public void onepassword_recover_own_is_the_only_onepassword_permission_and_is_global()
+    {
+        var permission = Assert.Single(
+            Permission.BootstrapPermissions().Where(p => p.Namespace == RbacNamespace.OnePassword)
+        );
+
+        Assert.Equal("recover-own", permission.Name);
+        Assert.Equal(RbacAccessType.Global, permission.AccessType);
+    }
 }

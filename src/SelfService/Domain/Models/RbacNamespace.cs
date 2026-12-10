@@ -6,7 +6,7 @@ namespace SelfService.Domain.Models;
 [JsonConverter(typeof(RbacNamespaceJsonConverter))]
 public class RbacNamespace : ValueObject
 {
-    // topics, topics-public, capability-management, capability-membership-management, tags-and-metadata, aws, finout, azure, rbac, service-catalogue, private-assets, system-admin, system-legacy
+    // topics, topics-public, capability-management, capability-membership-management, tags-and-metadata, aws, finout, azure, rbac, service-catalogue, private-assets, copilot, onepassword, system-admin, system-legacy
     public static readonly RbacNamespace Topics = new("topics");
     public static readonly RbacNamespace TopicsPublic = new("topics-public");
     public static readonly RbacNamespace CapabilityManagement = new("capability-management");
@@ -19,6 +19,7 @@ public class RbacNamespace : ValueObject
     public static readonly RbacNamespace ServiceCatalogue = new("service-catalogue");
     public static readonly RbacNamespace PrivateAssets = new("private-assets");
     public static readonly RbacNamespace Copilot = new("copilot");
+    public static readonly RbacNamespace OnePassword = new("onepassword");
     public static readonly RbacNamespace SystemAdmin = new("system-admin");
     public static readonly RbacNamespace SystemLegacy = new("system-legacy");
 
@@ -91,6 +92,9 @@ public class RbacNamespace : ValueObject
                 break;
             case "copilot":
                 rbacNamespace = Copilot;
+                break;
+            case "onepassword":
+                rbacNamespace = OnePassword;
                 break;
             case "system-admin":
                 rbacNamespace = SystemAdmin;

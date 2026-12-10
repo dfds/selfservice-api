@@ -1088,6 +1088,7 @@ public class Permission
             new(RbacNamespace.PrivateAssets, "create", "Upload private assets", RbacAccessType.Global),
             new(RbacNamespace.Copilot, "read-own", "Read own GitHub Copilot usage", RbacAccessType.Global),
             new(RbacNamespace.Copilot, "read-all", "Read GitHub Copilot usage for everyone", RbacAccessType.Global),
+            new(RbacNamespace.OnePassword, "recover-own", "Recover your own 1Password account", RbacAccessType.Global),
             new(
                 RbacNamespace.SystemLegacy,
                 "read",

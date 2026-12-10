@@ -4,6 +4,7 @@ using SelfService.Domain.Models;
 using SelfService.Infrastructure.Api;
 using SelfService.Infrastructure.Api.Catalog;
 using SelfService.Infrastructure.Api.Copilot;
+using SelfService.Infrastructure.Api.OnePassword;
 
 namespace SelfService.Configuration;
 
@@ -18,7 +19,7 @@ public static class Api
                 x.AllowAnyOrigin();
                 x.AllowAnyHeader();
                 x.AllowAnyMethod();
-                //x.WithExposedHeaders("Strict-Transport-Security");
+                x.WithExposedHeaders("Retry-After");
                 x.SetIsOriginAllowedToAllowWildcardSubdomains();
                 x.SetIsOriginAllowed(_ => true);
             });
@@ -43,11 +44,18 @@ public static class Api
                 options.JsonSerializerOptions.Converters.Add(
                     new JsonStringEnumConverter<ContentAttachmentType>(namingPolicy: null, allowIntegerValues: false)
                 );
+                options.JsonSerializerOptions.Converters.Add(
+                    new JsonStringEnumConverter<Application.OnePasswordIneligibility>(
+                        JsonNamingPolicy.KebabCaseLower,
+                        allowIntegerValues: false
+                    )
+                );
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
             });
 
         builder.Services.AddTransient<ApiResourceFactory>();
         builder.Services.AddTransient<CatalogApiResourceFactory>();
         builder.Services.AddTransient<CopilotApiResourceFactory>();
+        builder.Services.AddTransient<OnePasswordApiResourceFactory>();
     }
 }

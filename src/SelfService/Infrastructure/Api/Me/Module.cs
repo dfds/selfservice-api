@@ -5,7 +5,10 @@ using Microsoft.EntityFrameworkCore;
 using SelfService.Application;
 using SelfService.Domain.Models;
 using SelfService.Domain.Queries;
+using SelfService.Domain.Services;
 using SelfService.Infrastructure.Api.Capabilities;
+using SelfService.Infrastructure.Api.OnePassword;
+using SelfService.Infrastructure.OnePassword;
 using SelfService.Infrastructure.Persistence;
 
 namespace SelfService.Infrastructure.Api.Me;
@@ -24,6 +27,9 @@ public class MeController : ControllerBase
     private readonly IMemberRepository _memberRepository;
     private readonly IMemberApplicationService _memberApplicationService;
     private readonly IFavouriteRepository _favouriteRepository;
+    private readonly OpMgmtConfig _opMgmtConfig;
+    private readonly IAuthorizationService _authorizationService;
+    private readonly OnePasswordApiResourceFactory _onePasswordApiResourceFactory;
 
     public MeController(
         IMyCapabilitiesQuery myCapabilitiesQuery,
@@ -34,7 +40,10 @@ public class MeController : ControllerBase
         ApiResourceFactory apiResourceFactory,
         IMemberRepository memberRepository,
         IMemberApplicationService memberApplicationService,
-        IFavouriteRepository favouriteRepository
+        IFavouriteRepository favouriteRepository,
+        OpMgmtConfig opMgmtConfig,
+        IAuthorizationService authorizationService,
+        OnePasswordApiResourceFactory onePasswordApiResourceFactory
     )
     {
         _myCapabilitiesQuery = myCapabilitiesQuery;
@@ -46,6 +55,9 @@ public class MeController : ControllerBase
         _memberRepository = memberRepository;
         _memberApplicationService = memberApplicationService;
         _favouriteRepository = favouriteRepository;
+        _opMgmtConfig = opMgmtConfig;
+        _authorizationService = authorizationService;
+        _onePasswordApiResourceFactory = onePasswordApiResourceFactory;
     }
 
     [HttpGet("")]
@@ -82,13 +94,19 @@ public class MeController : ControllerBase
 
         var member = await _memberRepository.FindBy(userId);
 
+        var onePassword =
+            _opMgmtConfig.Enabled && await _authorizationService.CanRecoverOwnOnePasswordAccount(User.ToPortalUser())
+                ? _onePasswordApiResourceFactory.MeLink()
+                : null;
+
         return Ok(
             _apiResourceFactory.Convert(
                 userId,
                 annotatedCapabilities,
                 member,
                 _hostEnvironment.IsDevelopment(),
-                favouritedCapabilityIds
+                favouritedCapabilityIds,
+                onePassword
             )
         );
     }
@@ -230,12 +248,18 @@ public class MyProfileApiResource
         public ResourceLink TopVisitors { get; set; }
         public ResourceLink UpdateUserSettings { get; set; }
 
+        // GET /me/onepassword. Present only when op-mgmt is configured and the caller holds
+        // onepassword/recover-own.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ResourceLink? OnePassword { get; set; }
+
         public MyProfileLinks(
             ResourceLink self,
             ResourceLink personalInformation,
             ResourceLink portalVisits,
             ResourceLink topVisitors,
-            ResourceLink updateUserSettings
+            ResourceLink updateUserSettings,
+            ResourceLink? onePassword = null
         )
         {
             Self = self;
@@ -243,6 +267,7 @@ public class MyProfileApiResource
             PortalVisits = portalVisits;
             TopVisitors = topVisitors;
             UpdateUserSettings = updateUserSettings;
+            OnePassword = onePassword;
         }
     }
 
