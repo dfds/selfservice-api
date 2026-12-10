@@ -84,7 +84,7 @@ public class OnePasswordController : ControllerBase
             return NotFound();
         }
 
-        var result = await _service.Begin(User, cancellationToken);
+        var result = await _service.BeginRecovery(User, cancellationToken);
         if (result is { Reason: OnePasswordIneligibility.Cap, RetryAfterSeconds: { } retryAfter })
         {
             Response.Headers.RetryAfter = retryAfter.ToString(CultureInfo.InvariantCulture);
@@ -149,7 +149,7 @@ public class OnePasswordController : ControllerBase
             return NotFound();
         }
 
-        var result = await _service.Finish(User, cancellationToken);
+        var result = await _service.FinishRecovery(User, cancellationToken);
         if (result.Outcome == OnePasswordActionOutcome.Busy)
         {
             Response.Headers.RetryAfter = "30";
@@ -190,7 +190,14 @@ public class OnePasswordController : ControllerBase
         };
     }
 
-    private static ObjectResult Refusal(int status, string title, string detail, string? reason)
+    private static ObjectResult Refusal(int status, string title, string detail, OnePasswordIneligibility? reason) =>
+        Refusal(status, title, detail, (object?)reason);
+
+    private static ObjectResult Refusal(int status, string title, string detail, string reason) =>
+        Refusal(status, title, detail, (object)reason);
+
+    // MVC's JSON converter preserves the enum's kebab-case values in problem details.
+    private static ObjectResult Refusal(int status, string title, string detail, object? reason)
     {
         var problem = new ProblemDetails
         {

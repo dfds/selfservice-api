@@ -7,10 +7,10 @@ public interface IOnePasswordRecoveryRequestRepository
     Task<OnePasswordRecoveryRequest?> FindCurrent(UserId userId);
 
     Task<List<OnePasswordRecoveryRequest>> GetDue(DateTime now, int limit, CancellationToken cancellationToken);
-    Task<bool> ClaimCheck(Guid id, DateTime now, DateTime nextCheckAt, CancellationToken cancellationToken);
+    Task<bool> TryClaimCheck(Guid id, DateTime now, DateTime nextCheckAt, CancellationToken cancellationToken);
     Task ScheduleCheck(Guid id, DateTime nextCheckAt, string? error = null);
 
-    Task<bool> Finish(
+    Task<bool> TryMarkAs(
         Guid id,
         OnePasswordRecoveryStatus status,
         DateTime at,
@@ -19,8 +19,14 @@ public interface IOnePasswordRecoveryRequestRepository
         Guid? observedAttemptId = null
     );
 
-    Task<bool> ClaimCompletion(Guid id, Guid? observedAttemptId, Guid attemptId, DateTime now, DateTime leaseUntil);
-    Task<bool> FinishCompletion(
+    Task<bool> TryClaimCompletionLease(
+        Guid id,
+        Guid? observedAttemptId,
+        Guid attemptId,
+        DateTime now,
+        DateTime leaseUntil
+    );
+    Task<bool> TryMarkAsUnderLease(
         Guid id,
         Guid attemptId,
         OnePasswordRecoveryStatus status,
@@ -28,7 +34,7 @@ public interface IOnePasswordRecoveryRequestRepository
         string? completedBy = null,
         string? error = null
     );
-    Task ReleaseCompletion(Guid id, Guid attemptId);
+    Task ReleaseCompletionLease(Guid id, Guid attemptId);
 
     Task<bool> Confirm(Guid id, DateTime at, DateTime lastAuthAt, DateTime beginUpdatedAt);
     Task<bool> ObserveAcceptance(Guid id, DateTime updatedAt);

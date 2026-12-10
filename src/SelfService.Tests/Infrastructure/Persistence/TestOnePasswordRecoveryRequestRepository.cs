@@ -28,7 +28,7 @@ public class TestOnePasswordRecoveryRequestRepository
         Assert.True(await repository.TryAdd(older, default));
         db.OnePasswordRecoveryRequests.Add(latest);
         await db.SaveChangesAsync();
-        await repository.Finish(latest.Id, OnePasswordRecoveryStatus.Failed, RequestedAt);
+        await repository.TryMarkAs(latest.Id, OnePasswordRecoveryStatus.Failed, RequestedAt);
 
         var found = await repository.FindCurrent(userId);
         Assert.Equal(older.Id, found!.Id);
@@ -69,19 +69,19 @@ public class TestOnePasswordRecoveryRequestRepository
         var secondAttempt = Guid.NewGuid();
         var deadline = RequestedAt.AddMinutes(5);
         var claims = await Task.WhenAll(
-            first.ClaimCompletion(request.Id, null, firstAttempt, RequestedAt, deadline),
-            second.ClaimCompletion(request.Id, null, secondAttempt, RequestedAt, deadline)
+            first.TryClaimCompletionLease(request.Id, null, firstAttempt, RequestedAt, deadline),
+            second.TryClaimCompletionLease(request.Id, null, secondAttempt, RequestedAt, deadline)
         );
 
         Assert.Single(claims, claimed => claimed);
         var ownerAttempt = claims[0] ? firstAttempt : secondAttempt;
         var otherAttempt = claims[0] ? secondAttempt : firstAttempt;
-        Assert.False(await second.Finish(request.Id, OnePasswordRecoveryStatus.Closed, RequestedAt));
+        Assert.False(await second.TryMarkAs(request.Id, OnePasswordRecoveryStatus.Closed, RequestedAt));
         Assert.False(
-            await second.FinishCompletion(request.Id, otherAttempt, OnePasswordRecoveryStatus.Completed, RequestedAt)
+            await second.TryMarkAsUnderLease(request.Id, otherAttempt, OnePasswordRecoveryStatus.Completed, RequestedAt)
         );
         Assert.True(
-            await first.FinishCompletion(request.Id, ownerAttempt, OnePasswordRecoveryStatus.Completed, RequestedAt)
+            await first.TryMarkAsUnderLease(request.Id, ownerAttempt, OnePasswordRecoveryStatus.Completed, RequestedAt)
         );
     }
 
@@ -97,7 +97,7 @@ public class TestOnePasswordRecoveryRequestRepository
         await repository.RecordError(request.Id, "op-mgmt unavailable (502)");
 
         Assert.True(
-            await repository.Finish(
+            await repository.TryMarkAs(
                 request.Id,
                 OnePasswordRecoveryStatus.Completed,
                 RequestedAt.AddMinutes(2),
@@ -105,7 +105,7 @@ public class TestOnePasswordRecoveryRequestRepository
             )
         );
         Assert.False(
-            await repository.Finish(
+            await repository.TryMarkAs(
                 request.Id,
                 OnePasswordRecoveryStatus.Completed,
                 RequestedAt.AddMinutes(3),
@@ -133,7 +133,7 @@ public class TestOnePasswordRecoveryRequestRepository
         Assert.True(await repository.TryAdd(request, default));
         await repository.RecordError(request.Id, "op-mgmt unavailable (502)");
 
-        await repository.Finish(
+        await repository.TryMarkAs(
             request.Id,
             OnePasswordRecoveryStatus.Failed,
             RequestedAt,
@@ -157,7 +157,7 @@ public class TestOnePasswordRecoveryRequestRepository
         var finished = Request(NewUser(), RequestedAt);
         Assert.True(await repository.TryAdd(request, default));
         Assert.True(await repository.TryAdd(finished, default));
-        await repository.Finish(finished.Id, OnePasswordRecoveryStatus.Failed, RequestedAt);
+        await repository.TryMarkAs(finished.Id, OnePasswordRecoveryStatus.Failed, RequestedAt);
         var lastAuth = RequestedAt.AddDays(-1);
 
         Assert.True(await repository.Confirm(request.Id, RequestedAt.AddMinutes(1), lastAuth, RequestedAt));

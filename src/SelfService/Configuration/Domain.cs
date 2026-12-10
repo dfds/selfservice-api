@@ -307,7 +307,7 @@ public static class Domain
         builder.Services.AddTransient<IOnePasswordRecoveryApplicationService, OnePasswordRecoveryApplicationService>();
         if (opMgmtConfig.Enabled)
         {
-            builder.Services.AddHostedService<CompletePendingOnePasswordRecoveries>();
+            builder.Services.AddHostedService<ActOnPendingOnePasswordRecoveries>();
         }
     }
 }

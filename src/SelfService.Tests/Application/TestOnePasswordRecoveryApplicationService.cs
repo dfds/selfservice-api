@@ -299,7 +299,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
         await Seed(confirmed: false, age: TimeSpan.FromSeconds(30));
 
-        var result = await _service.Begin(Jane());
+        var result = await _service.BeginRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.NotEligible, result.Outcome);
         Assert.Equal(OnePasswordIneligibility.State, result.Reason);
@@ -334,7 +334,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
             FakeOpMgmtClient.Ok(FakeOpMgmtClient.User(OnePasswordUserState.RecoveryStarted, email: Alias), 202)
         );
 
-        var result = await _service.Begin(Jane());
+        var result = await _service.BeginRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.Ok, result.Outcome);
         Assert.Equal((OpId, Alias, Caller), Assert.Single(_client.BeginCalls));
@@ -357,7 +357,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
     {
         _client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User(isProtected: true));
 
-        var result = await _service.Begin(Jane());
+        var result = await _service.BeginRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.NotEligible, result.Outcome);
         Assert.Equal(OnePasswordIneligibility.Protected, result.Reason);
@@ -368,7 +368,9 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
     [Fact]
     public async Task begin_by_a_service_principal_is_not_eligible()
     {
-        var result = await _service.Begin(User(("idtyp", "app"), ("oid", "3f0f2f1e-5a4e-4f59-9a55-7d7d1f0b1c2d")));
+        var result = await _service.BeginRecovery(
+            User(("idtyp", "app"), ("oid", "3f0f2f1e-5a4e-4f59-9a55-7d7d1f0b1c2d"))
+        );
 
         Assert.Equal(OnePasswordActionOutcome.NotEligible, result.Outcome);
         Assert.Empty(_client.ByEmailCalls);
@@ -381,7 +383,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
         _client.Begin.Enqueue(FakeOpMgmtClient.Refused(429, OpMgmtRefusal.Cap, OnePasswordUserState.Active));
 
-        var result = await _service.Begin(Jane());
+        var result = await _service.BeginRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.NotEligible, result.Outcome);
         Assert.Equal(OnePasswordIneligibility.Cap, result.Reason);
@@ -395,12 +397,16 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
     [InlineData(409, OpMgmtRefusal.State, OnePasswordIneligibility.State)]
     [InlineData(409, OpMgmtRefusal.Type, OnePasswordIneligibility.State)]
     [InlineData(403, OpMgmtRefusal.Protected, OnePasswordIneligibility.Protected)]
-    public async Task begin_refused_by_op_mgmt_fails_the_request(int status, string reason, string portalReason)
+    public async Task begin_refused_by_op_mgmt_fails_the_request(
+        int status,
+        string reason,
+        OnePasswordIneligibility portalReason
+    )
     {
         _client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
         _client.Begin.Enqueue(FakeOpMgmtClient.Refused(status, reason, OnePasswordUserState.Active));
 
-        var result = await _service.Begin(Jane());
+        var result = await _service.BeginRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.NotEligible, result.Outcome);
         Assert.Equal(portalReason, result.Reason);
@@ -417,7 +423,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.Begin.Enqueue(OpMgmtResult.Unavailable(0));
         _client.ById.Enqueue(InRecovery(OnePasswordUserState.RecoveryStarted, Now));
 
-        var result = await _service.Begin(Jane());
+        var result = await _service.BeginRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.Pending, result.Outcome);
         var row = Assert.Single(await Rows());
@@ -432,7 +438,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User());
         _client.Begin.Enqueue(OpMgmtResult.Unavailable(502));
 
-        var result = await _service.Begin(Jane());
+        var result = await _service.BeginRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.Pending, result.Outcome);
         var row = Assert.Single(await Rows());
@@ -448,7 +454,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.Begin.Enqueue(OpMgmtResult.Unavailable(0));
         _client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
 
-        var result = await _service.Begin(Jane());
+        var result = await _service.BeginRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.Pending, result.Outcome);
         var row = Assert.Single(await Rows());
@@ -464,7 +470,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
             FakeOpMgmtClient.Ok(new OpMgmtUserDto { Id = OpId, State = OnePasswordUserState.RecoveryStarted }, 202)
         );
 
-        var result = await _service.Begin(Jane());
+        var result = await _service.BeginRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.Pending, result.Outcome);
         Assert.False(result.View.Eligible);
@@ -482,7 +488,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ByEmail[Caller] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User(OnePasswordUserState.RecoveryAccepted));
         await Seed(OnePasswordRecoveryStatus.Completed);
 
-        var result = await _service.Finish(Jane());
+        var result = await _service.FinishRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.NoRecoveryInProgress, result.Outcome);
         Assert.Empty(_client.CompleteCalls);
@@ -496,7 +502,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.Complete.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
         _client.ByEmail[Alias] = FakeOpMgmtClient.Ok(FakeOpMgmtClient.User(email: Alias));
 
-        var result = await _service.Finish(Jane());
+        var result = await _service.FinishRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.Ok, result.Outcome);
         Assert.Equal((OpId, Alias, Caller), Assert.Single(_client.CompleteCalls));
@@ -517,12 +523,12 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ByEmail[Caller] = active;
         _client.CompleteHandler = async () =>
         {
-            await _service.CompletePending();
+            await _service.ActOnPendingRecoveries();
             Assert.Equal(OnePasswordRecoveryStatus.Started, (await Row(request.Id)).Status);
             return active;
         };
 
-        var result = await _service.Finish(Jane());
+        var result = await _service.FinishRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.Ok, result.Outcome);
         Assert.Single(_client.CompleteCalls);
@@ -540,8 +546,8 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
         _client.Complete.Enqueue(OpMgmtResult.Unavailable(0));
 
-        Assert.Equal(OnePasswordActionOutcome.Failed, (await _service.Finish(Jane())).Outcome);
-        await _service.CompletePending();
+        Assert.Equal(OnePasswordActionOutcome.Failed, (await _service.FinishRecovery(Jane())).Outcome);
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Closed, row.Status);
@@ -557,17 +563,19 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
         var expires = Now.AddMinutes(5);
-        Assert.True(await _repository.ClaimCompletion(request.Id, null, first, Now, expires));
-        Assert.False(await _repository.ClaimCompletion(request.Id, first, second, Now, expires));
-        Assert.False(await _repository.Finish(request.Id, OnePasswordRecoveryStatus.Closed, expires));
+        Assert.True(await _repository.TryClaimCompletionLease(request.Id, null, first, Now, expires));
+        Assert.False(await _repository.TryClaimCompletionLease(request.Id, first, second, Now, expires));
+        Assert.False(await _repository.TryMarkAs(request.Id, OnePasswordRecoveryStatus.Closed, expires));
 
-        Assert.True(await _repository.ClaimCompletion(request.Id, first, second, expires, expires.AddMinutes(5)));
-        await _repository.ReleaseCompletion(request.Id, first);
+        Assert.True(
+            await _repository.TryClaimCompletionLease(request.Id, first, second, expires, expires.AddMinutes(5))
+        );
+        await _repository.ReleaseCompletionLease(request.Id, first);
         Assert.False(
-            await _repository.FinishCompletion(request.Id, first, OnePasswordRecoveryStatus.Completed, expires)
+            await _repository.TryMarkAsUnderLease(request.Id, first, OnePasswordRecoveryStatus.Completed, expires)
         );
         Assert.True(
-            await _repository.FinishCompletion(request.Id, second, OnePasswordRecoveryStatus.Completed, expires)
+            await _repository.TryMarkAsUnderLease(request.Id, second, OnePasswordRecoveryStatus.Completed, expires)
         );
     }
 
@@ -577,7 +585,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed();
         _client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
 
-        var result = await _service.Finish(Jane());
+        var result = await _service.FinishRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.NoRecoveryInProgress, result.Outcome);
         Assert.Null((await Row(request.Id)).CompletedBy);
@@ -590,7 +598,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed();
         _client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User(OnePasswordUserState.RecoveryStarted)));
 
-        var result = await _service.Finish(Jane());
+        var result = await _service.FinishRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.NotEligible, result.Outcome);
         Assert.Equal(OnePasswordIneligibility.State, result.Reason);
@@ -606,7 +614,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ById.Enqueue(Accepted());
         _client.Complete.Enqueue(OpMgmtResult.Unavailable(502));
 
-        var result = await _service.Finish(Jane());
+        var result = await _service.FinishRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.Failed, result.Outcome);
         var row = await Row(request.Id);
@@ -620,7 +628,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed();
         _client.ById.Enqueue(Accepted(isProtected: true));
 
-        var result = await _service.Finish(Jane());
+        var result = await _service.FinishRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.NotEligible, result.Outcome);
         Assert.Equal(OnePasswordIneligibility.Protected, result.Reason);
@@ -639,7 +647,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
             FakeOpMgmtClient.Refused(403, OpMgmtRefusal.Protected, OnePasswordUserState.RecoveryAccepted)
         );
 
-        var result = await _service.Finish(Jane());
+        var result = await _service.FinishRecovery(Jane());
 
         Assert.Equal(OnePasswordIneligibility.Protected, result.Reason);
         Assert.Equal(OnePasswordRecoveryStatus.Failed, (await Row(request.Id)).Status);
@@ -651,7 +659,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         await Seed(confirmed: false);
         _client.ById.Enqueue(Accepted());
 
-        var result = await _service.Finish(Jane());
+        var result = await _service.FinishRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.NotEligible, result.Outcome);
         Assert.Empty(_client.CompleteCalls);
@@ -663,7 +671,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         await Seed();
         _client.ById.Enqueue(Accepted(lastAuthAt: "2026-11-30T11:55:00Z"));
 
-        var result = await _service.Finish(Jane());
+        var result = await _service.FinishRecovery(Jane());
 
         Assert.Equal(OnePasswordActionOutcome.NoRecoveryInProgress, result.Outcome);
         Assert.Empty(_client.CompleteCalls);
@@ -674,7 +682,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
     {
         var request = await Seed();
         Assert.True(
-            await _repository.Finish(
+            await _repository.TryMarkAs(
                 request.Id,
                 OnePasswordRecoveryStatus.Completed,
                 Now,
@@ -683,7 +691,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         );
 
         Assert.False(
-            await _repository.Finish(
+            await _repository.TryMarkAs(
                 request.Id,
                 OnePasswordRecoveryStatus.Completed,
                 Now,
@@ -702,7 +710,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ById.Enqueue(Accepted());
         _client.Complete.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Equal((OpId, OpMgmtClient.JobActor), Assert.Single(_client.ByIdCalls));
         Assert.Equal((OpId, Alias, OpMgmtClient.JobActor), Assert.Single(_client.CompleteCalls));
@@ -719,7 +727,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ById.Enqueue(Accepted());
         _client.Complete.Enqueue(FakeOpMgmtClient.Refused(409, OpMgmtRefusal.State, OnePasswordUserState.Active));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Closed, row.Status);
@@ -733,7 +741,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ById.Enqueue(Accepted());
         _client.Complete.Enqueue(OpMgmtResult.Unavailable(502));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Started, row.Status);
@@ -750,7 +758,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
             FakeOpMgmtClient.Refused(403, OpMgmtRefusal.Protected, OnePasswordUserState.RecoveryAccepted)
         );
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Failed, row.Status);
@@ -763,7 +771,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed();
         _client.ById.Enqueue(Accepted(isProtected: true));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Empty(_client.CompleteCalls);
         Assert.Equal(OnePasswordRecoveryStatus.Failed, (await Row(request.Id)).Status);
@@ -776,7 +784,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ById.Enqueue(Accepted());
         _client.Complete.Enqueue(FakeOpMgmtClient.NotFound);
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Equal(OnePasswordRecoveryStatus.Failed, (await Row(request.Id)).Status);
     }
@@ -787,7 +795,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed(age: TimeSpan.FromSeconds(30));
         _client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Closed, row.Status);
@@ -802,7 +810,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed();
         _client.ById.Enqueue(Accepted(lastAuthAt: "2026-11-30T11:55:00Z"));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Empty(_client.CompleteCalls);
         var row = await Row(request.Id);
@@ -816,7 +824,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed(age: TimeSpan.FromSeconds(30), confirmed: false);
         _client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Equal(OnePasswordRecoveryStatus.Started, (await Row(request.Id)).Status);
     }
@@ -827,7 +835,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed(age: OnePasswordRecoveryApplicationService.BeginWindow, confirmed: false);
         _client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Failed, row.Status);
@@ -842,7 +850,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
             InRecovery(OnePasswordUserState.RecoveryStarted, request.RequestedAt + TimeSpan.FromMinutes(2))
         );
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Failed, row.Status);
@@ -855,7 +863,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed(age: TimeSpan.FromMinutes(30), confirmed: false);
         _client.ById.Enqueue(Accepted());
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Equal(OnePasswordRecoveryStatus.Failed, (await Row(request.Id)).Status);
         Assert.Empty(_client.CompleteCalls);
@@ -870,7 +878,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
             InRecovery(OnePasswordUserState.RecoveryStarted, request.RequestedAt + TimeSpan.FromMinutes(20))
         );
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Failed, row.Status);
@@ -885,7 +893,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
             InRecovery(OnePasswordUserState.RecoveryAccepted, request.RequestedAt - TimeSpan.FromMinutes(5))
         );
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Empty(_client.CompleteCalls);
         Assert.Equal(OnePasswordRecoveryStatus.Failed, (await Row(request.Id)).Status);
@@ -897,8 +905,8 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed(age: TimeSpan.FromDays(30));
         _client.ById.Enqueue(InRecovery(OnePasswordUserState.RecoveryStarted, request.RequestedAt));
 
-        await _service.CompletePending();
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Single(_client.ByIdCalls);
         Assert.Equal(OnePasswordRecoveryStatus.Started, (await Row(request.Id)).Status);
@@ -912,7 +920,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed();
         _client.ById.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User("SUSPENDED")));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Failed, row.Status);
@@ -925,7 +933,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed();
         _client.ById.Enqueue(FakeOpMgmtClient.NotFound);
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Failed, row.Status);
@@ -938,7 +946,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         var request = await Seed(age: TimeSpan.FromDays(30));
         _client.ById.Enqueue(OpMgmtResult.Unavailable(0));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Started, row.Status);
@@ -953,7 +961,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         await Seed(age: TimeSpan.FromMinutes(10));
         _client.ById.Enqueue(OpMgmtResult.Unavailable(0));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Single(_client.ByIdCalls);
     }
@@ -967,8 +975,8 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ById.Enqueue(Accepted());
         _client.Complete.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
 
-        await _service.CompletePending();
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Equal(2, _client.ByIdCalls.Count);
         Assert.Equal(Now.AddMinutes(5), (await Row(first.Id)).NextCheckAt);
@@ -984,7 +992,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
             FakeOpMgmtClient.Refused(409, OpMgmtRefusal.Changed, OnePasswordUserState.RecoveryAccepted)
         );
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Equal(OnePasswordRecoveryStatus.Closed, (await Row(request.Id)).Status);
     }
@@ -997,9 +1005,9 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ById.Enqueue(InRecovery(OnePasswordUserState.RecoveryAccepted, Now));
         _client.Complete.Enqueue(OpMgmtResult.Unavailable(502));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
         await _repository.ScheduleCheck(request.Id, Now);
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var row = await Row(request.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Closed, row.Status);
@@ -1016,7 +1024,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.Complete.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
         _client.Complete.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Equal(new[] { "by-id", "by-id", "complete", "complete" }, _client.Log);
     }
@@ -1029,7 +1037,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ById.Enqueue(Accepted());
         _client.Complete.Enqueue(OpMgmtResult.Unavailable(0));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Single(_client.CompleteCalls);
     }
@@ -1043,7 +1051,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.Complete.Enqueue(CompleterFailed);
         _client.Complete.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         var failed = await Row(first.Id);
         Assert.Equal(OnePasswordRecoveryStatus.Started, failed.Status);
@@ -1058,7 +1066,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ById.Enqueue(Accepted());
         _client.Status = new OpMgmtStatusDto { CompleterHealthy = false };
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Empty(_client.CompleteCalls);
         Assert.Equal(OnePasswordRecoveryStatus.Started, (await Row(request.Id)).Status);
@@ -1071,7 +1079,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         await Seed(OnePasswordRecoveryStatus.Failed);
         await Seed(OnePasswordRecoveryStatus.Closed);
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Empty(_client.ByIdCalls);
     }
@@ -1085,7 +1093,7 @@ public class TestOnePasswordRecoveryApplicationService : IAsyncLifetime
         _client.ThrowOnNextComplete = true;
         _client.Complete.Enqueue(FakeOpMgmtClient.Ok(FakeOpMgmtClient.User()));
 
-        await _service.CompletePending();
+        await _service.ActOnPendingRecoveries();
 
         Assert.Equal(2, _client.CompleteCalls.Count);
         Assert.Equal(OnePasswordRecoveryStatus.Started, (await Row(first.Id)).Status);

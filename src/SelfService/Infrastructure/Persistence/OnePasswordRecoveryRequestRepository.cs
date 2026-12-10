@@ -69,7 +69,7 @@ public class OnePasswordRecoveryRequestRepository(SelfServiceDbContext dbContext
             .Take(limit)
             .ToListAsync(cancellationToken);
 
-    public async Task<bool> ClaimCheck(
+    public async Task<bool> TryClaimCheck(
         Guid id,
         DateTime now,
         DateTime nextCheckAt,
@@ -86,7 +86,7 @@ public class OnePasswordRecoveryRequestRepository(SelfServiceDbContext dbContext
                 s.SetProperty(x => x.NextCheckAt, nextCheckAt).SetProperty(x => x.Error, x => error ?? x.Error)
             );
 
-    public Task<bool> Finish(
+    public Task<bool> TryMarkAs(
         Guid id,
         OnePasswordRecoveryStatus status,
         DateTime at,
@@ -102,7 +102,7 @@ public class OnePasswordRecoveryRequestRepository(SelfServiceDbContext dbContext
             error
         );
 
-    public async Task<bool> ClaimCompletion(
+    public async Task<bool> TryClaimCompletionLease(
         Guid id,
         Guid? observedAttemptId,
         Guid attemptId,
@@ -116,7 +116,7 @@ public class OnePasswordRecoveryRequestRepository(SelfServiceDbContext dbContext
                     .SetProperty(x => x.CompletionLeaseUntil, leaseUntil)
             ) == 1;
 
-    public Task<bool> FinishCompletion(
+    public Task<bool> TryMarkAsUnderLease(
         Guid id,
         Guid attemptId,
         OnePasswordRecoveryStatus status,
@@ -125,7 +125,7 @@ public class OnePasswordRecoveryRequestRepository(SelfServiceDbContext dbContext
         string? error = null
     ) => SetTerminalStatus(OwnedCompletion(id, attemptId), status, at, completedBy, error);
 
-    public Task ReleaseCompletion(Guid id, Guid attemptId) =>
+    public Task ReleaseCompletionLease(Guid id, Guid attemptId) =>
         OwnedCompletion(id, attemptId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.CompletionLeaseUntil, (DateTime?)null));
 

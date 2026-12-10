@@ -44,6 +44,12 @@ public static class Api
                 options.JsonSerializerOptions.Converters.Add(
                     new JsonStringEnumConverter<ContentAttachmentType>(namingPolicy: null, allowIntegerValues: false)
                 );
+                options.JsonSerializerOptions.Converters.Add(
+                    new JsonStringEnumConverter<Application.OnePasswordIneligibility>(
+                        JsonNamingPolicy.KebabCaseLower,
+                        allowIntegerValues: false
+                    )
+                );
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
             });
 

@@ -6,13 +6,13 @@ namespace SelfService.Infrastructure.BackgroundJobs;
 /// Completes 1Password recoveries the portal started once the user has set their new password,
 /// confirms begins whose answer was lost, and closes or fails the rest. Registered only when SS_OPMGMT_ENDPOINT is set.
 /// </summary>
-public class CompletePendingOnePasswordRecoveries : BackgroundService
+public class ActOnPendingOnePasswordRecoveries : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(60);
 
     private readonly IServiceProvider _serviceProvider;
 
-    public CompletePendingOnePasswordRecoveries(IServiceProvider serviceProvider)
+    public ActOnPendingOnePasswordRecoveries(IServiceProvider serviceProvider)
     {
         _serviceProvider = serviceProvider;
     }
@@ -39,18 +39,18 @@ public class CompletePendingOnePasswordRecoveries : BackgroundService
     private async Task DoWork(CancellationToken cancellationToken)
     {
         using var scope = _serviceProvider.CreateScope();
-        var logger = scope.ServiceProvider.GetRequiredService<ILogger<CompletePendingOnePasswordRecoveries>>();
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<ActOnPendingOnePasswordRecoveries>>();
 
         using var _ = logger.BeginScope(
             "{BackgroundJob} {CorrelationId}",
-            nameof(CompletePendingOnePasswordRecoveries),
+            nameof(ActOnPendingOnePasswordRecoveries),
             Guid.NewGuid()
         );
         var service = scope.ServiceProvider.GetRequiredService<IOnePasswordRecoveryApplicationService>();
 
         try
         {
-            await service.CompletePending(cancellationToken);
+            await service.ActOnPendingRecoveries(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception e)

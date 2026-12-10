@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using SelfService.Application;
 using SelfService.Infrastructure.Api.Capabilities;
 
 namespace SelfService.Infrastructure.Api.OnePassword;
@@ -16,8 +17,8 @@ public class OnePasswordEligibilityApiResource
 {
     public bool Eligible { get; init; }
 
-    // Null when eligible; otherwise not-found, protected, state, cap or unavailable.
-    public string? Reason { get; init; }
+    // Null when eligible.
+    public OnePasswordIneligibility? Reason { get; init; }
 }
 
 public class OnePasswordRecoveryRequestApiResource
