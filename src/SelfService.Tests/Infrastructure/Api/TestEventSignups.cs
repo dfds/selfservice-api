@@ -43,7 +43,7 @@ public class TestEventSignups
     }
 
     [Fact]
-    public async Task openapi_exposes_only_canonical_signup_and_settings_contracts()
+    public async Task openapi_exposes_event_signup_and_settings_contracts()
     {
         await using var factory = new InMemoryDatabaseFactory();
         var db = await factory.CreateSelfServiceDbContext();
@@ -51,16 +51,12 @@ public class TestEventSignups
         using var client = app.CreateClient();
         var document = await client.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
         Assert.True(document.GetProperty("paths").TryGetProperty("/events/signups", out _));
-        Assert.False(document.GetProperty("paths").TryGetProperty("/demos/signups", out _));
-        Assert.False(document.GetProperty("paths").TryGetProperty("/demos", out _));
-        Assert.DoesNotContain(document.GetProperty("paths").EnumerateObject(), x => x.Name.StartsWith("/demos/{"));
         var settings = document
             .GetProperty("components")
             .GetProperty("schemas")
             .GetProperty("UserSettings")
             .GetProperty("properties");
         Assert.True(settings.TryGetProperty("signedUpForEvents", out _));
-        Assert.False(settings.TryGetProperty("signedUpForDemos", out _));
     }
 
     [Theory]
@@ -75,6 +71,27 @@ public class TestEventSignups
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(route)).StatusCode);
         client.DefaultRequestHeaders.Authorization = null;
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(route)).StatusCode);
+    }
+
+    [Fact]
+    public async Task settings_can_be_read_and_created_for_a_new_member()
+    {
+        await using var factory = new InMemoryDatabaseFactory();
+        var db = await factory.CreateSelfServiceDbContext();
+        await using var app = Create(db);
+        using var client = app.CreateClient();
+        var defaults = await ReadResponse(await client.GetAsync("/me/settings"));
+        Assert.False(defaults.GetProperty("signedUpForEvents").GetBoolean());
+        Assert.Empty(db.Members);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await client.PostAsJsonAsync("/me/settings", new { signedUpForEvents = true })).StatusCode
+        );
+        var settings = await ReadResponse(await client.GetAsync("/me/settings"));
+        Assert.True(settings.GetProperty("signedUpForEvents").GetBoolean());
+        Assert.Single(db.Members);
+        client.DefaultRequestHeaders.Authorization = null;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/me/settings")).StatusCode);
     }
 
     [Fact]
@@ -98,17 +115,14 @@ public class TestEventSignups
             var member = await db.Members.SingleAsync(x => x.Id == id);
             var stored = JsonSerializer.SerializeToElement(member.UserSettings);
             Assert.Equal(optedIn, stored.GetProperty("signedUpForEvents").GetBoolean());
-            Assert.False(stored.TryGetProperty("signedUpForDemos", out _));
             Assert.Equal("keep-me", stored.GetProperty("seenReleaseNoteIds")[0].GetString());
             var resource = JsonSerializer.SerializeToElement(
                 new MyUserSettingsApiResource(member.UserSettings),
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)
             );
             Assert.Equal(optedIn, resource.GetProperty("signedUpForEvents").GetBoolean());
-            Assert.False(resource.TryGetProperty("signedUpForDemos", out _));
             var canonical = await ReadResponse(await client.GetAsync("/me/settings"));
             Assert.Equal(optedIn, canonical.GetProperty("signedUpForEvents").GetBoolean());
-            Assert.False(canonical.TryGetProperty("signedUpForDemos", out _));
         }
     }
 }

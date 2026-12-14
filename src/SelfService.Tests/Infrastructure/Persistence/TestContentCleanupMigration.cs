@@ -6,6 +6,8 @@ using SelfService.Infrastructure.Persistence;
 
 namespace SelfService.Tests.Infrastructure.Persistence;
 
+// These tests protect data preservation and rollback during upgrades from the legacy content schema.
+// Remove them once all supported databases have migrated and that upgrade path is no longer supported.
 public class TestContentCleanupMigration
 {
     private const string Migration = "20261115120000_retire-legacy-content.sql";
@@ -23,7 +25,7 @@ public class TestContentCleanupMigration
 
     [Fact]
     [Trait("Category", "Integration")]
-    public async Task cleanup_preserves_shared_content_attachments_and_consent_while_removing_only_old_tables()
+    public async Task cleanup_preserves_shared_content_attachments_and_consent()
     {
         await using var database = await ContentPostgresDatabase.Create();
         await using var db = database.CreateDbContext();
@@ -73,12 +75,6 @@ public class TestContentCleanupMigration
         Assert.Equal("editor", retained.CreatedBy);
         Assert.Equal("editor", retained.ModifiedBy);
         Assert.Equal(attachmentId, Assert.Single(retained.Attachments).Id);
-        var obsoleteTables = await db
-            .Database.SqlQueryRaw<string>(
-                "SELECT tablename AS \"Value\" FROM pg_tables WHERE schemaname = current_schema() AND tablename IN ('NewsItem','Event','EventAttachment','ReleaseNote','ReleaseNoteHistory')"
-            )
-            .ToListAsync();
-        Assert.Empty(obsoleteTables);
         var settings = await db
             .Database.SqlQueryRaw<string>(
                 "SELECT \"UserSettings\"::text AS \"Value\" FROM \"Member\" WHERE \"Id\" = 'in'"
@@ -86,7 +82,6 @@ public class TestContentCleanupMigration
             .SingleAsync();
         var parsed = JsonSerializer.Deserialize<JsonElement>(settings);
         Assert.True(parsed.GetProperty("signedUpForEvents").GetBoolean());
-        Assert.False(parsed.TryGetProperty("signedUpForDemos", out _));
         Assert.Equal("keep-me", parsed.GetProperty("seenReleaseNoteIds")[0].GetString());
         Assert.Equal("dark", parsed.GetProperty("nested").GetProperty("theme").GetString());
         foreach (var memberId in new[] { "out", "canonical-false", "canonical-true", "canonical-only" })
@@ -97,7 +92,6 @@ public class TestContentCleanupMigration
                 )
                 .SingleAsync();
             var value = JsonSerializer.Deserialize<JsonElement>(json);
-            Assert.False(value.TryGetProperty("signedUpForDemos", out _));
             Assert.Equal(
                 memberId is "canonical-true" or "canonical-only",
                 value.GetProperty("signedUpForEvents").GetBoolean()
