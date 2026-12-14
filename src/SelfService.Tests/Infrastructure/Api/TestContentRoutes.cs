@@ -87,7 +87,7 @@ public class TestContentRoutes
             canCreate ? new[] { "GET", "POST" } : new[] { "GET" },
             self.GetProperty("allow").EnumerateArray().Select(x => x.GetString())
         );
-        ContentCompatibilityApplication.Link(list, "highlighted", "/content/highlighted", "GET");
+        ContentApiApplication.Link(list, "highlighted", "/content/highlighted", "GET");
         Assert.Equal(
             HttpStatusCode.NoContent,
             (
@@ -121,15 +121,15 @@ public class TestContentRoutes
             }
         );
         var path = created.Headers.Location!.AbsolutePath;
-        var item = await ContentCompatibilityApplication.ReadResponse(created);
-        ContentCompatibilityApplication.Link(item, "self", path, "GET", "PATCH", "DELETE");
+        var item = await ContentApiApplication.ReadResponse(created);
+        ContentApiApplication.Link(item, "self", path, "GET", "PATCH", "DELETE");
         item = await client.GetFromJsonAsync<JsonElement>(
             item.GetProperty("_links").GetProperty("self").GetProperty("href").GetString()
         );
-        ContentCompatibilityApplication.Link(item, "self", path, "GET", "PATCH", "DELETE");
+        ContentApiApplication.Link(item, "self", path, "GET", "PATCH", "DELETE");
         var updated = await client.PatchAsJsonAsync(path, new { title = "Updated" });
-        ContentCompatibilityApplication.Link(
-            await ContentCompatibilityApplication.ReadResponse(updated),
+        ContentApiApplication.Link(
+            await ContentApiApplication.ReadResponse(updated),
             "self",
             path,
             "GET",
@@ -137,15 +137,15 @@ public class TestContentRoutes
             "DELETE"
         );
         var highlighted = await client.GetFromJsonAsync<JsonElement>("/content/highlighted");
-        ContentCompatibilityApplication.Link(highlighted, "self", path, "GET", "PATCH", "DELETE");
+        ContentApiApplication.Link(highlighted, "self", path, "GET", "PATCH", "DELETE");
         var list = await client.GetFromJsonAsync<JsonElement>("/content");
-        ContentCompatibilityApplication.Link(list.GetProperty("items")[0], "self", path, "GET", "PATCH", "DELETE");
+        ContentApiApplication.Link(list.GetProperty("items")[0], "self", path, "GET", "PATCH", "DELETE");
 
         await using var readerApp = BuildApi(db, news: false, events: false, releases: false);
         using var reader = readerApp.CreateClient();
-        ContentCompatibilityApplication.Link(await reader.GetFromJsonAsync<JsonElement>(path), "self", path, "GET");
+        ContentApiApplication.Link(await reader.GetFromJsonAsync<JsonElement>(path), "self", path, "GET");
         var readerList = await reader.GetFromJsonAsync<JsonElement>("/content");
-        ContentCompatibilityApplication.Link(readerList, "self", "/content", "GET");
+        ContentApiApplication.Link(readerList, "self", "/content", "GET");
         Assert.Equal(
             HttpStatusCode.Forbidden,
             (await reader.PatchAsJsonAsync(path, new { title = "Denied" })).StatusCode
@@ -165,7 +165,7 @@ public class TestContentRoutes
                 .Select(type => ContentItem.Create(type, "Title", "Body", Now, "creator", Now, ContentStatus.Published))
         );
         await db.SaveChangesAsync();
-        await using var app = ContentCompatibilityApplication.Create(
+        await using var app = ContentApiApplication.Create(
             db,
             manage: false,
             configure: auth =>
@@ -187,13 +187,8 @@ public class TestContentRoutes
                     ? new[] { "GET" }
                     : new[] { "GET", (type == "News" ? canUpdate : canDelete) ? "PATCH" : "DELETE" };
             var path = $"/content/{item.GetProperty("id").GetString()}";
-            ContentCompatibilityApplication.Link(item, "self", path, expected);
-            ContentCompatibilityApplication.Link(
-                await client.GetFromJsonAsync<JsonElement>(path),
-                "self",
-                path,
-                expected
-            );
+            ContentApiApplication.Link(item, "self", path, expected);
+            ContentApiApplication.Link(await client.GetFromJsonAsync<JsonElement>(path), "self", path, expected);
         }
     }
 
