@@ -17,7 +17,6 @@ public class ApiApplicationBuilder
     private IAwsAccountRepository _awsAccountRepository;
     private ICapabilityRepository _capabilityRepository;
     private IFavouriteRepository _favouriteRepository;
-    private IReleaseNoteRepository _releaseNoteRepository;
     private IMembershipQuery _membershipQuery;
     private ICapabilityDeletionStatusQuery _capabilityDeletionStatusQuery;
     private Action<IServiceCollection> _configureRbac;
@@ -32,7 +31,6 @@ public class ApiApplicationBuilder
         _awsAccountRepository = new StubAwsAccountRepository();
         _capabilityRepository = new StubCapabilityRepository();
         _favouriteRepository = Dummy.Of<IFavouriteRepository>();
-        _releaseNoteRepository = new StubReleaseNoteRepository();
         _membershipQuery = new StubMembershipQuery();
         _capabilityDeletionStatusQuery = new StubCapabilityDeletionStatusQuery();
         _configureRbac = cfg => { };
@@ -68,12 +66,6 @@ public class ApiApplicationBuilder
     )
     {
         _capabilityDeletionStatusQuery = capabilityDeletionStatusQuery;
-        return this;
-    }
-
-    public ApiApplicationBuilder WithReleaseNoteRepository(IReleaseNoteRepository releaseNoteRepository)
-    {
-        _releaseNoteRepository = releaseNoteRepository;
         return this;
     }
 
@@ -123,7 +115,6 @@ public class ApiApplicationBuilder
         application.ReplaceService<IAwsAccountRepository>(_awsAccountRepository);
         application.ReplaceService<ICapabilityRepository>(_capabilityRepository);
         application.ReplaceService<IFavouriteRepository>(_favouriteRepository);
-        application.ReplaceService<IReleaseNoteRepository>(_releaseNoteRepository);
         application.ReplaceService<IMembershipQuery>(_membershipQuery);
         application.ReplaceService<ICapabilityDeletionStatusQuery>(_capabilityDeletionStatusQuery);
         application.ReplaceService<IMessagingService>(new StubMessagingService());

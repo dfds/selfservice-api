@@ -67,9 +67,6 @@ public static class Domain
         builder.Services.AddTransient<IEventSignupService, EventSignupService>();
         builder.Services.AddTransient<IContentService, ContentService>();
         builder.Services.AddTransient<ContentAuthorization>();
-        builder.Services.AddTransient<SelfService.Infrastructure.Api.News.LegacyNewsAdapter>();
-        builder.Services.AddTransient<SelfService.Infrastructure.Api.Events.LegacyEventAdapter>();
-        builder.Services.AddTransient<SelfService.Infrastructure.Api.ReleaseNotes.LegacyReleaseNoteAdapter>();
         builder.Services.AddTransient<ICapabilityFilterService, CapabilityFilterService>();
         builder.Services.AddTransient<IUserFilterService, UserFilterService>();
         builder.Services.AddTransient<ITemplateRenderingService, TemplateRenderingService>();
@@ -100,7 +97,6 @@ public static class Domain
         builder.Services.AddTransient<TopVisitorsRepository>();
         builder.Services.AddTransient<ISelfAssessmentRepository, SelfAssessmentRepository>();
         builder.Services.AddTransient<ISelfAssessmentOptionRepository, SelfAssessmentOptionRepository>();
-        builder.Services.AddTransient<IReleaseNoteRepository, ReleaseNoteRepository>();
         builder.Services.AddTransient<IRbacGroupRepository, RbacGroupRepository>();
         builder.Services.AddTransient<IRbacGroupMemberRepository, RbacGroupMemberRepository>();
         builder.Services.AddTransient<IRbacPermissionGrantRepository, RbacPermissionGrantRepository>();
@@ -109,9 +105,6 @@ public static class Domain
         builder.Services.AddTransient<IRbacGrantableRoleRepository, RbacGrantableRoleRepository>();
         builder.Services.AddTransient<IPermissionQuery, PermissionsQuery>();
         builder.Services.AddTransient<IMemberQuery, MemberQuery>();
-        builder.Services.AddTransient<IEventRepository, EventRepository>();
-        builder.Services.AddTransient<IEventAttachmentRepository, EventAttachmentRepository>();
-        builder.Services.AddTransient<INewsItemRepository, NewsItemRepository>();
         builder.Services.AddTransient<IContentRepository, ContentRepository>();
         builder.Services.AddTransient<IEmailCampaignRepository, EmailCampaignRepository>();
         builder.Services.AddTransient<IEmailCampaignRecipientLogRepository, EmailCampaignRecipientLogRepository>();

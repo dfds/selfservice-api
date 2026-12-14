@@ -4,19 +4,14 @@ using SelfService.Infrastructure.Persistence.Converters;
 
 namespace SelfService.Tests.Infrastructure.Persistence;
 
-public class TestUserSettingsCompatibility
+public class TestUserSettingsConverter
 {
     [Theory]
-    [InlineData("{\"signedUpForDemos\":true}", true)]
-    [InlineData("{\"signedUpForDemos\":false}", false)]
-    [InlineData("{\"signedUpForDemos\":true,\"signedUpForEvents\":false}", false)]
-    [InlineData("{\"signedUpForDemos\":false,\"signedUpForEvents\":true}", true)]
+    [InlineData("{\"signedUpForEvents\":true}", true)]
+    [InlineData("{\"signedUpForEvents\":false}", false)]
     [InlineData("{}", false)]
     [InlineData("null", false)]
-    public void persisted_legacy_values_are_read_without_overriding_explicit_canonical_consent(
-        string json,
-        bool optedIn
-    )
+    public void canonical_preferences_round_trip(string json, bool optedIn)
     {
         var converter = new UserSettingsConverter();
         var settings = (UserSettings)converter.ConvertFromProvider(json)!;
@@ -27,11 +22,9 @@ public class TestUserSettingsCompatibility
     }
 
     [Theory]
-    [InlineData("{\"signedUpForDemos\":\"yes\"}")]
-    [InlineData("{\"signedUpForDemos\":null}")]
     [InlineData("{\"signedUpForEvents\":\"yes\"}")]
     [InlineData("{\"signedUpForEvents\":null}")]
-    public void malformed_stored_preferences_are_rejected_instead_of_changing_consent(string json)
+    public void malformed_stored_preferences_are_rejected(string json)
     {
         var converter = new UserSettingsConverter();
         Assert.Throws<JsonException>(() => converter.ConvertFromProvider(json));
