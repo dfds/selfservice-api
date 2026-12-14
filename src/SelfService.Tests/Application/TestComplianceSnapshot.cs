@@ -77,32 +77,34 @@ public class TestComplianceSnapshot
                         ids.Distinct().Where(MemberCounts.ContainsKey).ToDictionary(id => id, id => MemberCounts[id])
                 );
 
-            var awsAccountRepository = new Mock<IAwsAccountRepository>();
-            awsAccountRepository
-                .Setup(x => x.GetByCapabilityIds(It.IsAny<IEnumerable<CapabilityId>>()))
+            var kubernetesAccessRepository = new Mock<IKubernetesAccessRepository>();
+            kubernetesAccessRepository
+                .Setup(x => x.GetAllBy(It.IsAny<IEnumerable<CapabilityId>>()))
                 .ReturnsAsync(
                     (IEnumerable<CapabilityId> ids) =>
-                        ids.Where(KubernetesLinked.Contains).Select(LinkedAccount).ToList()
+                        ids.Where(KubernetesLinked.Contains).Select(ActiveAccess).ToList()
                 );
-            awsAccountRepository
-                .Setup(x => x.FindBy(It.IsAny<CapabilityId>()))
-                .ReturnsAsync((CapabilityId id) => KubernetesLinked.Contains(id) ? LinkedAccount(id) : null);
+            kubernetesAccessRepository
+                .Setup(x => x.GetAllBy(It.IsAny<CapabilityId>()))
+                .ReturnsAsync((CapabilityId id) =>
+                    KubernetesLinked.Contains(id) ? new List<KubernetesAccess> { ActiveAccess(id) } : new()
+                );
 
             Service = A
                 .ComplianceApplicationService.WithCapabilityRepository(capabilityRepository.Object)
                 .WithMembershipRepository(membershipRepository.Object)
-                .WithAwsAccountRepository(awsAccountRepository.Object)
+                .WithKubernetesAccessRepository(kubernetesAccessRepository.Object)
                 .WithRequirementsDbContext(Requirements)
                 .WithComplianceSnapshotRepository(Repository)
                 .WithSystemTime(new SystemTime(() => _now))
                 .Build();
         }
 
-        private static AwsAccount LinkedAccount(CapabilityId id)
+        private static KubernetesAccess ActiveAccess(CapabilityId id)
         {
-            var account = AwsAccount.RequestNew(id, DateTime.UtcNow, "test@example.com");
-            account.LinkKubernetesNamespace($"ns-{id}", DateTime.UtcNow);
-            return account;
+            var access = KubernetesAccess.Request(id, "prod", null, DateTime.UtcNow, "test@example.com");
+            access.GrantAccess($"ns-{id}", DateTime.UtcNow);
+            return access;
         }
 
         public void SetToday(DateOnly date) => _now = date.ToDateTime(new TimeOnly(15, 30), DateTimeKind.Utc);

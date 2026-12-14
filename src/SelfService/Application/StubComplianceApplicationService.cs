@@ -15,6 +15,7 @@ public class StubComplianceApplicationService : IComplianceApplicationService
     private readonly IAwsAccountRepository _awsAccountRepository;
     private readonly IMembershipRepository _membershipRepository;
     private readonly SystemTime _systemTime;
+    private readonly IKubernetesAccessRepository _kubernetesAccessRepository;
 
     private static readonly string[] MetricCategoryNames =
     {
@@ -28,6 +29,7 @@ public class StubComplianceApplicationService : IComplianceApplicationService
         ICapabilityRepository capabilityRepository,
         IAwsAccountRepository awsAccountRepository,
         IMembershipRepository membershipRepository,
+        IKubernetesAccessRepository kubernetesAccessRepository,
         SystemTime systemTime
     )
     {
@@ -35,6 +37,7 @@ public class StubComplianceApplicationService : IComplianceApplicationService
         _awsAccountRepository = awsAccountRepository;
         _membershipRepository = membershipRepository;
         _systemTime = systemTime;
+        _kubernetesAccessRepository = kubernetesAccessRepository;
     }
 
     public async Task<CapabilityComplianceResult> GetCapabilityCompliance(
@@ -199,9 +202,9 @@ public class StubComplianceApplicationService : IComplianceApplicationService
             .Where(x => filter(x.Placement))
             .ToList();
 
-        var awsAccounts = await _awsAccountRepository.GetByCapabilityIds(matching.Select(x => x.Capability.Id));
-        var k8sCapabilityIds = awsAccounts
-            .Where(a => a.KubernetesLink.LinkedAt is not null)
+        var k8sAccesses = await _kubernetesAccessRepository.GetAllBy(matching.Select(x => x.Capability.Id));
+        var k8sCapabilityIds = k8sAccesses
+            .Where(a => a.Status == KubernetesAccessStatus.Active)
             .Select(a => a.CapabilityId.ToString())
             .ToHashSet();
 
@@ -253,7 +256,7 @@ public class StubComplianceApplicationService : IComplianceApplicationService
 
     private async Task<bool> HasKubernetesContext(CapabilityId capabilityId)
     {
-        var awsAccount = await _awsAccountRepository.FindBy(capabilityId);
-        return awsAccount?.KubernetesLink.LinkedAt is not null;
+        var accesses = await _kubernetesAccessRepository.GetAllBy(capabilityId);
+        return accesses.Any(a => a.Status == KubernetesAccessStatus.Active);
     }
 }

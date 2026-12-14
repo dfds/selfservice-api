@@ -14,6 +14,7 @@ public class ComplianceApplicationService : IComplianceApplicationService
     private readonly ICapabilityRepository _capabilityRepository;
     private readonly IAwsAccountRepository _awsAccountRepository;
     private readonly IMembershipRepository _membershipRepository;
+    private readonly IKubernetesAccessRepository _kubernetesAccessRepository;
     private readonly RequirementsDbContext _requirementsDbContext;
     private readonly IComplianceSnapshotRepository _snapshotRepository;
     private readonly SystemTime _systemTime;
@@ -24,6 +25,7 @@ public class ComplianceApplicationService : IComplianceApplicationService
         ICapabilityRepository capabilityRepository,
         IAwsAccountRepository awsAccountRepository,
         IMembershipRepository membershipRepository,
+        IKubernetesAccessRepository kubernetesAccessRepository,
         RequirementsDbContext requirementsDbContext,
         IComplianceSnapshotRepository snapshotRepository,
         SystemTime systemTime
@@ -32,6 +34,7 @@ public class ComplianceApplicationService : IComplianceApplicationService
         _capabilityRepository = capabilityRepository;
         _awsAccountRepository = awsAccountRepository;
         _membershipRepository = membershipRepository;
+        _kubernetesAccessRepository = kubernetesAccessRepository;
         _requirementsDbContext = requirementsDbContext;
         _snapshotRepository = snapshotRepository;
         _systemTime = systemTime;
@@ -107,8 +110,8 @@ public class ComplianceApplicationService : IComplianceApplicationService
 
     private async Task<bool> HasKubernetesContext(CapabilityId capabilityId)
     {
-        var awsAccount = await _awsAccountRepository.FindBy(capabilityId);
-        return awsAccount?.KubernetesLink.LinkedAt is not null;
+        var accesses = await _kubernetesAccessRepository.GetAllBy(capabilityId);
+        return accesses.Any(a => a.Status == KubernetesAccessStatus.Active);
     }
 
     public async Task<CostCentreComplianceResult> GetCostCentreCompliance(string costCentre, DateOnly? date = null)
@@ -338,9 +341,9 @@ public class ComplianceApplicationService : IComplianceApplicationService
             );
         var itemMetricMap = itemMetrics.GroupBy(m => m.CapabilityRootId).ToDictionary(g => g.Key, g => g.ToList());
 
-        var awsAccounts = await _awsAccountRepository.GetByCapabilityIds(matching.Select(x => x.Capability.Id));
-        var k8sCapabilityIds = awsAccounts
-            .Where(a => a.KubernetesLink.LinkedAt is not null)
+        var k8sAccesses = await _kubernetesAccessRepository.GetAllBy(matching.Select(x => x.Capability.Id));
+        var k8sCapabilityIds = k8sAccesses
+            .Where(a => a.Status == KubernetesAccessStatus.Active)
             .Select(a => a.CapabilityId.ToString())
             .ToHashSet();
 

@@ -12,6 +12,7 @@ public class ComplianceApplicationServiceBuilder
     private ICapabilityRepository _capabilityRepository;
     private IAwsAccountRepository _awsAccountRepository;
     private IMembershipRepository _membershipRepository;
+    private IKubernetesAccessRepository _kubernetesAccessRepository;
     private RequirementsDbContext? _requirementsDbContext;
     private IComplianceSnapshotRepository _complianceSnapshotRepository;
     private SystemTime _systemTime;
@@ -23,6 +24,7 @@ public class ComplianceApplicationServiceBuilder
         _membershipRepository = DefaultMembershipRepository();
         _complianceSnapshotRepository = Dummy.Of<IComplianceSnapshotRepository>();
         _systemTime = SystemTime.Default;
+        _kubernetesAccessRepository = DefaultKubernetesAccessRepository();
     }
 
     public ComplianceApplicationServiceBuilder WithCapabilityRepository(ICapabilityRepository capabilityRepository)
@@ -34,6 +36,14 @@ public class ComplianceApplicationServiceBuilder
     public ComplianceApplicationServiceBuilder WithAwsAccountRepository(IAwsAccountRepository awsAccountRepository)
     {
         _awsAccountRepository = awsAccountRepository;
+        return this;
+    }
+
+    public ComplianceApplicationServiceBuilder WithKubernetesAccessRepository(
+        IKubernetesAccessRepository kubernetesAccessRepository
+    )
+    {
+        _kubernetesAccessRepository = kubernetesAccessRepository;
         return this;
     }
 
@@ -71,6 +81,7 @@ public class ComplianceApplicationServiceBuilder
                 _capabilityRepository,
                 _awsAccountRepository,
                 _membershipRepository,
+                _kubernetesAccessRepository,
                 _requirementsDbContext,
                 _complianceSnapshotRepository,
                 _systemTime
@@ -81,6 +92,7 @@ public class ComplianceApplicationServiceBuilder
             _capabilityRepository,
             _awsAccountRepository,
             _membershipRepository,
+            _kubernetesAccessRepository,
             _systemTime
         );
     }
@@ -99,6 +111,14 @@ public class ComplianceApplicationServiceBuilder
         var mock = new Mock<IMembershipRepository>();
         mock.Setup(r => r.GetMemberCountsByCapabilityIds(It.IsAny<IEnumerable<CapabilityId>>()))
             .ReturnsAsync(new Dictionary<CapabilityId, int>());
+        return mock.Object;
+    }
+
+    private static IKubernetesAccessRepository DefaultKubernetesAccessRepository()
+    {
+        var mock = new Mock<IKubernetesAccessRepository>();
+        mock.Setup(r => r.GetAllBy(It.IsAny<CapabilityId>())).ReturnsAsync(new List<KubernetesAccess>());
+        mock.Setup(r => r.GetAllBy(It.IsAny<IEnumerable<CapabilityId>>())).ReturnsAsync(new List<KubernetesAccess>());
         return mock.Object;
     }
 }
