@@ -333,6 +333,17 @@ public class AuthorizationService : IAuthorizationService
         return (!await _awsAccountRepository.Exists(capabilityId)) && canCreateAwsAccount;
     }
 
+    public async Task<bool> CanRequestVpcPeering(UserId userId, CapabilityId capabilityId)
+    {
+        var account = await _awsAccountRepository.FindBy(capabilityId);
+        if (account is null || account.Status != AwsAccountStatus.Completed)
+        {
+            return false;
+        }
+
+        return await HasPermission(userId, RbacAccessType.Capability, RbacNamespace.Aws, "create", capabilityId);
+    }
+
     public async Task<bool> CanViewAzureResources(UserId userId, CapabilityId capabilityId)
     {
         return await HasPermission(userId, RbacAccessType.Capability, RbacNamespace.Azure, "read", capabilityId);

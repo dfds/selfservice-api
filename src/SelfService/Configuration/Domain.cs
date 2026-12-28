@@ -33,6 +33,7 @@ public static class Domain
         // application services
         builder.Services.AddTransient<ICapabilityApplicationService, CapabilityApplicationService>();
         builder.Services.AddTransient<IAwsAccountApplicationService, AwsAccountApplicationService>();
+        builder.Services.AddTransient<IVpcPeeringApplicationService, VpcPeeringApplicationService>();
         builder.Services.AddTransient<IAzureResourceApplicationService, AzureResourceApplicationService>();
         builder.Services.AddTransient<IConfigurationLevelService, ConfigurationLevelService>();
         builder.Services.AddTransient<IMembershipApplicationService, MembershipApplicationService>();
@@ -79,6 +80,7 @@ public static class Domain
         // domain repositories
         builder.Services.AddTransient<ICapabilityRepository, CapabilityRepository>();
         builder.Services.AddTransient<IAwsAccountRepository, AwsAccountRepository>();
+        builder.Services.AddTransient<IVpcPeeringRequestRepository, VpcPeeringRequestRepository>();
         builder.Services.AddTransient<IAzureResourceRepository, AzureResourceRepository>();
         builder.Services.AddTransient<IMembershipRepository, MembershipRepository>();
         builder.Services.AddTransient<IFavouriteRepository, FavouriteRepository>();
