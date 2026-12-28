@@ -960,8 +960,68 @@ public class ApiResourceFactory
                     ) ?? "",
                     rel: "self",
                     allow: allowedInteractions
-                )
+                ),
+                vpcPeerings: await CreateVpcPeeringsLinkFor(account.CapabilityId)
             )
+        );
+    }
+
+    /// <summary>
+    /// POST is only allowed once the AWS account is completed, which is what shows the button in the portal.
+    /// </summary>
+    private async Task<ResourceLink> CreateVpcPeeringsLinkFor(CapabilityId capabilityId)
+    {
+        var allowedInteractions = Allow.None;
+
+        if (await _authorizationService.CanViewAwsAccount(CurrentUser, capabilityId))
+        {
+            allowedInteractions += Get;
+        }
+
+        if (
+            await _authorizationService.CanRequestVpcPeering(CurrentUser, capabilityId)
+            && !await _capabilityDeletionStatusQuery.IsPendingDeletion(capabilityId)
+        )
+        {
+            allowedInteractions += Post;
+        }
+
+        return new ResourceLink(
+            href: _linkGenerator.GetUriByAction(
+                httpContext: HttpContext,
+                action: nameof(VpcPeeringController.GetVpcPeeringRequests),
+                controller: GetNameOf<VpcPeeringController>(),
+                values: new { id = capabilityId }
+            ) ?? "",
+            rel: "related",
+            allow: allowedInteractions
+        );
+    }
+
+    public async Task<VpcPeeringRequestListApiResource> Convert(
+        CapabilityId capabilityId,
+        IEnumerable<VpcPeeringRequest> requests
+    )
+    {
+        return new VpcPeeringRequestListApiResource(
+            items: requests.Select(Convert).ToArray(),
+            supportedRegions: VpcPeeringRegion.Supported.ToArray(),
+            links: new VpcPeeringRequestListApiResource.VpcPeeringRequestListLinks(
+                self: await CreateVpcPeeringsLinkFor(capabilityId)
+            )
+        );
+    }
+
+    public VpcPeeringRequestApiResource Convert(VpcPeeringRequest request)
+    {
+        return new VpcPeeringRequestApiResource(
+            id: request.Id.ToString(),
+            region: request.Region,
+            status: request.Status.ToString(),
+            requestedAt: request.RequestedAt,
+            requestedBy: request.RequestedBy,
+            completedAt: request.CompletedAt,
+            error: request.Error
         );
     }
 

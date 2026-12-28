@@ -52,6 +52,8 @@ public class SelfServiceDbContext : DbContext
 
     public DbSet<AwsAccount> AwsAccounts => Set<AwsAccount>();
 
+    public DbSet<VpcPeeringRequest> VpcPeeringRequests => Set<VpcPeeringRequest>();
+
     public DbSet<AzureResource> AzureResources => Set<AzureResource>();
 
     public DbSet<KafkaCluster> KafkaClusters => Set<KafkaCluster>();
@@ -364,6 +366,27 @@ public class SelfServiceDbContext : DbContext
             );
             cfg.Property(x => x.RequestedAt);
             cfg.Property(x => x.RequestedBy);
+        });
+
+        modelBuilder.Entity<VpcPeeringRequest>(cfg =>
+        {
+            cfg.ToTable("VpcPeeringRequest");
+            cfg.HasKey(x => x.Id);
+            cfg.Property(x => x.Id).ValueGeneratedNever();
+            cfg.Property(x => x.CapabilityId).HasMaxLength(255).IsRequired();
+            cfg.Property(x => x.AwsAccountId).IsRequired();
+            cfg.Property(x => x.Region).HasMaxLength(32).IsRequired();
+            cfg.Property(x => x.RequestedAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.RequestedBy).HasMaxLength(255).IsRequired();
+            cfg.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+            cfg.Property(x => x.CompletedAt).HasConversion<ForceUtcKind>();
+            cfg.Property(x => x.Error);
+            cfg.HasIndex(x => x.CapabilityId).HasDatabaseName("IX_VpcPeeringRequest_CapabilityId");
+            // One waiting or done request per region, also when two requests race past the HasActive check.
+            cfg.HasIndex(x => new { x.CapabilityId, x.Region })
+                .IsUnique()
+                .HasFilter("\"Status\" <> 'Failed'")
+                .HasDatabaseName("UX_VpcPeeringRequest_CapabilityId_Region_Active");
         });
 
         modelBuilder.Entity<AzureResource>(cfg =>

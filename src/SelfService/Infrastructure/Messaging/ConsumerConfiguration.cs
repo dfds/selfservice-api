@@ -36,6 +36,10 @@ public static class ConsumerConfiguration
                 .Register<AwsAccountRequested>(
                     messageType: AwsAccountRequested.EventType,
                     keySelector: x => x.AccountId!
+                )
+                .Register<VpcPeeringRequested>(
+                    messageType: VpcPeeringRequested.EventType,
+                    keySelector: x => x.RequestId!
                 );
 
             options
@@ -142,7 +146,8 @@ public static class ConsumerConfiguration
 
             options
                 .ForTopic($"{SelfServicePrefix}.awsaccount")
-                .RegisterMessageHandler<AwsAccountRequested, AwsAccountRequestedHandler>(AwsAccountRequested.EventType);
+                .RegisterMessageHandler<AwsAccountRequested, AwsAccountRequestedHandler>(AwsAccountRequested.EventType)
+                .RegisterMessageHandler<VpcPeeringRequested, VpcPeeringRequestedHandler>(VpcPeeringRequested.EventType);
 
             options
                 .ForTopic($"{SelfServicePrefix}.azureresourcegroup")
@@ -347,6 +352,20 @@ public class CapabilityCreatedHandler : IMessageHandler<CapabilityCreated>
     public Task Handle(CapabilityCreated message, MessageHandlerContext context)
     {
         return _membershipApplicationService.AddCreatorAsInitialMember(message.CapabilityId, message.RequestedBy);
+    }
+}
+
+public class VpcPeeringRequestedHandler(IVpcPeeringApplicationService vpcPeeringApplicationService)
+    : IMessageHandler<VpcPeeringRequested>
+{
+    public async Task Handle(VpcPeeringRequested message, MessageHandlerContext context)
+    {
+        if (!Guid.TryParse(message.RequestId, out _))
+        {
+            throw new InvalidOperationException($"Invalid VpcPeeringRequest id {message.RequestId}");
+        }
+
+        await vpcPeeringApplicationService.PublishVpcPeeringToGit(message);
     }
 }
 

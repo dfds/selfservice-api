@@ -102,6 +102,32 @@ public class AwsAccountManifestRepository : IAwsAccountManifestRepository
         }
     }
 
+    public async Task AddVpcPeering(AwsAccountId awsAccountId, CapabilityId capabilityId, string region)
+    {
+        var path = $"{_config.TemporaryRepoPath}/{awsAccountId}/terragrunt.hcl";
+        if (!File.Exists(path))
+        {
+            throw new InvalidOperationException($"No manifest for AWS account {awsAccountId} in aws-account-manifests");
+        }
+
+        var manifest = await File.ReadAllTextAsync(path);
+        if (VpcPeeringManifest.HasPeering(manifest, region))
+        {
+            return;
+        }
+
+        await File.WriteAllTextAsync(path, VpcPeeringManifest.AddPeering(manifest, region));
+        Commands.Stage(_repository, $"{awsAccountId}/terragrunt.hcl");
+        _repository.Commit(
+            $"Added VPC peering in {region} for {capabilityId}",
+            _signature,
+            _signature,
+            new CommitOptions()
+        );
+        var result = CommandExecutor.Run("git", "push", _config.TemporaryRepoPath, 60000);
+        result.ThrowIfError();
+    }
+
     public String ExtractTemplateText()
     {
         return File.ReadAllText($"{_config.TemporaryRepoPath}/template.hcl");
@@ -134,6 +160,11 @@ public class NoOpAwsAccountManifestRepository : IAwsAccountManifestRepository
     }
 
     public Task Add(AwsAccountManifest manifest)
+    {
+        return Task.CompletedTask;
+    }
+
+    public Task AddVpcPeering(AwsAccountId awsAccountId, CapabilityId capabilityId, string region)
     {
         return Task.CompletedTask;
     }

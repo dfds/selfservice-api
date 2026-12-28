@@ -16,10 +16,12 @@ public class AwsAccountApiResource
     public class AwsAccountLinks
     {
         public ResourceLink Self { get; set; }
+        public ResourceLink VpcPeerings { get; set; }
 
-        public AwsAccountLinks(ResourceLink self)
+        public AwsAccountLinks(ResourceLink self, ResourceLink vpcPeerings)
         {
             Self = self;
+            VpcPeerings = vpcPeerings;
         }
     }
 
